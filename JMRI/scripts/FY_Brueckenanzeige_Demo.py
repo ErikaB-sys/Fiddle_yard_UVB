@@ -18,7 +18,7 @@ from java.awt.event import ActionListener, WindowAdapter
 from java.awt.geom import Point2D
 from java.beans import PropertyChangeListener
 from java.lang import Runnable
-from javax.swing import JButton, JFrame, JLabel, JPanel, SwingUtilities
+from javax.swing import JButton, JFrame, JLabel, JPanel, SwingUtilities, JOptionPane
 from jmri.jmrit.display.layoutEditor import LayoutEditor
 from jmri.util import JmriJFrame
 
@@ -218,8 +218,16 @@ class StartDemo(Runnable):
     def run(self):
         try:
             FYBridgeDemo()
-        except Exception as exc:
-            print("FY-JMRI Demo konnte nicht starten: %s" % exc)
+        except BaseException as exc:
+            # Fehler im Swing-Event-Thread erscheinen in JMRI Script Output
+            # nicht immer zuverlaessig. Daher sichtbar im Dialog melden.
+            import traceback
+            details = traceback.format_exc()
+            print("FY-JMRI Demo Startfehler:\\n%s" % details)
+            JOptionPane.showMessageDialog(
+                None, details,
+                "FY-JMRI: Skriptfehler (keine Motorbefehle)",
+                JOptionPane.ERROR_MESSAGE)
 
 
 SwingUtilities.invokeLater(StartDemo())
