@@ -68,6 +68,8 @@ stateDiagram-v2
 
 ## Hardware und Umsetzung
 
+Die [Taster- und LED-Belegung zum Nachbau](../pinouts/01_PINOUT_ESP32.md#keyboard-und-oled) steht im zentralen HW3-Pinout.
+
 | Bestandteil | Implementierung |
 |---|---|
 | Vier LED-Tasten | PCF8574, I²C-Adresse `0x27` |
