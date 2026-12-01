@@ -32,6 +32,23 @@ Die Versorgung (3V3, GND und externe Motortreiberversorgung) ist getrennt im [Ve
 
 Wichtig: Die internen Konstanten `LSL_PIN` = 36 und `LSR_PIN` = 39 stammen aus der älteren Nano-Namenskonvention; die **physische Richtung** ist wie oben angegeben. Die Richtungs-LEDs beziehen sich auf die Einfahrtsseite.
 
+## Keyboard und OLED
+
+Der PCF8574 (`0x27`) und das SSD1306-OLED (`0x3C`, 128 × 32) teilen sich den I²C-Bus mit SDA an GPIO21 und SCL an GPIO22. Die Bus-Pullups liegen an 3,3 V.
+
+| Taste | Taster am PCF8574 | LED am PCF8574 |
+|---|---|---|
+| STOP (rot) | P7 | P3 |
+| LINKS (blau) | P6 | P2 |
+| GO (grün) | P5 | P1 |
+| RECHTS (blau) | P4 | P0 |
+
+- **Taster:** Schließerkontakt zwischen P-Port und GND. LOW bedeutet gedrückt.
+- **LEDs:** Die Ausgänge sind aktiv LOW. Bei einzelnen LEDs liegt die Anode über einen passenden Vorwiderstand an der positiven Versorgung der LED-Schaltung und die Kathode am jeweiligen P-Port.
+- **Nachbau:** P0 bis P7 sind die Portbezeichnungen des Expanders. Die physische Steckerreihenfolge und die verbauten LED-Vorwiderstände für einen identischen Nachbau am vorhandenen Keyboard prüfen.
+
+[Keyboard.cpp](../../lib/Keyboard/Keyboard.cpp) · [Keyboard-Bedienung](../Keyboard/README.md)
+
 ## Anschlussstruktur
 
 ```mermaid
