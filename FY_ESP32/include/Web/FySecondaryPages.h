@@ -82,7 +82,7 @@ const groups=[
   {id:52,name:'BG5 · Position',unit:'1/8-Schritt',min:1001,max:16777214,area:1}]},
  {category:'Fahren',title:'Geschwindigkeiten',note:'Fahrgeschwindigkeiten in STEP-Impulsen pro Sekunde.',rows:[
   {id:1,name:'V_MIN · Anfangsgeschwindigkeit',unit:'Schritte/s',min:40,max:800,area:2},
-  {id:2,name:'V_MAX · Maximalgeschwindigkeit',unit:'Schritte/s',min:40,max:800,area:2},
+  {id:2,name:'V_MAX · Maximalgeschwindigkeit',unit:'Schritte/s',min:40,max:1500,area:2},
   {id:3,name:'V_POS · Positionieren',unit:'Schritte/s',min:40,max:800,area:2}]},
  {category:'Fahren',title:'Beschleunigung und Bremsung',note:'Änderung des Timer-Reloadwerts pro Rampenstufe (größerer Zahlenwert bedeutet stärkere Änderung).',rows:[
   {id:6,name:'ACC1 · Beschleunigung außen',unit:'Timer-Ticks',min:1,max:64,area:2},
