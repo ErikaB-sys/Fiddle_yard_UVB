@@ -2,7 +2,8 @@
 
 /**
  * @file FyDiagPage.h
- * @brief Reine HTTP-Diagnoseansicht ohne Steuerbefehle.
+ * @brief HTTP-Diagnoseansicht mit integriertem OTA-Dialog.
+ * @note OTA nutzt die bestehenden Endpunkte und die physische STOP-Freigabe.
  */
 #include <Arduino.h>
 
@@ -26,6 +27,19 @@ a{color:#56dbf1}.small{font-size:13px;color:var(--mute)}
 .good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .pills{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.sensor{padding:12px 8px;border:1px solid #496379;border-radius:8px;text-align:center;background:#193241}
 .sensor.on{border-color:#8fdb98;background:#17472d}.sensor strong{display:block;font-size:20px}.sensor label{display:block;color:var(--mute);font-size:12px}
+.ota-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px;align-items:start}
+.ota-field{display:block;color:var(--ink);font-weight:550;margin:12px 0 7px}
+#otabin{width:100%;padding:11px;background:#102633;border:1px dashed #7393a7;border-radius:8px;color:var(--ink);font:inherit}
+#otago{padding:10px 19px;margin:12px 0 4px;background:#1f849a;border:1px solid #65c7d7;border-radius:8px;color:white;font:inherit;font-weight:650;cursor:pointer}
+#otago:disabled{opacity:.42;cursor:default}
+#otabar{display:block;width:100%;height:19px;margin:9px 0;accent-color:#45bfce}
+#otamessage{white-space:pre-wrap;overflow-wrap:anywhere;min-height:22px}
+#otastatus{font-weight:650;color:var(--ink);margin:7px 0}
+#otaslot{overflow-wrap:anywhere}
+.ota-help{margin:8px 0;line-height:1.55}
+.raw-summary{font-weight:700;font-size:17px;cursor:pointer}
+.raw-summary:hover{color:#87e0f0}
+@media(max-width:720px){.ota-layout{grid-template-columns:1fr}}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:350px;overflow:auto;background:#091b27;border-radius:7px;padding:12px;font-size:12px;color:#d6edf2}
 footer{margin-top:8px;color:var(--mute);font-size:13px}
 @media(max-width:720px){main{padding:15px 10px}.grid{grid-template-columns:1fr 1fr}.wide{grid-column:span 2}}
@@ -92,11 +106,40 @@ footer{margin-top:8px;color:var(--mute);font-size:13px}
 <div class="metric"><span>Keyboard-Ereignisse</span><strong id="keyboard">–</strong></div>
 <div class="metric"><span>HTTP-Ereignisse</span><strong id="http">–</strong></div>
 </section>
-<section class="card wide"><h2>Rohdaten</h2>
-<pre id="raw" aria-live="off">Warte auf /api/v1/diagnostics …</pre>
-</section>
+<section class="card wide" aria-labelledby="otaTitle">
+<h2 id="otaTitle">Firmware-Update (OTA)</h2>
+<div class="ota-layout">
+<div>
+<h3 style="font-size:15px;margin:8px 0 5px">Bereitschaft und Sicherheit</h3>
+<p id="otastatus" role="status">Prüfe OTA-Bereitschaft …</p>
+<p id="otaslot" class="small"></p>
+<p class="small ota-help">Die Bühne muss stehen, der Treiber AUS und STOP verriegelt sein.
+Anschließend die <strong>rote STOP-Taste am FY mindestens 3 Sekunden</strong> gedrückt halten.
+Die physische OTA-Freigabe gilt 120 Sekunden.</p>
+<p class="small ota-help">Während des Updates bleibt der Motor gesperrt. STOP bleibt lokal wirksam.
+Nach erfolgreicher Übertragung und Prüfung startet der FY automatisch neu.
+Die gespeicherten Netzwerk-, Gleis- und Motorparameter bleiben erhalten.</p>
 </div>
-<footer>Nur lesende Diagnose · Aktualisierung 1× pro Sekunde · keine HTTP-Befehle und kein UART-Trace durch diese Seite</footer>
+<div>
+<h3 style="font-size:15px;margin:8px 0 5px">Neue Firmware laden</h3>
+<form id="otauploadForm">
+<label class="ota-field" for="otabin">PlatformIO-Firmware auswählen: <code>.pio/build/esp32dev/firmware.bin</code></label>
+<input type="file" id="otabin" accept=".bin,application/octet-stream" required>
+<button id="otago" type="submit" disabled>Firmware aktualisieren</button>
+</form>
+<label for="otabar" id="otaprogressLabel" class="small">Noch kein Upload</label>
+<progress id="otabar" value="0" max="100">0 %</progress>
+<p id="otamessage" role="status" aria-live="polite"></p>
+<p class="small">Nur im vertrauenswürdigen Heimnetz verwenden. Für den Upload ist die physische Freigabe am FY zwingend erforderlich.</p>
+</div>
+</div>
+</section>
+<details class="card wide">
+<summary class="raw-summary">Rohdaten (JSON) anzeigen</summary>
+<pre id="raw" aria-live="off">Warte auf /api/v1/diagnostics …</pre>
+</details>
+</div>
+<footer>Diagnosewerte 1× pro Sekunde · OTA nur nach physischer STOP-Freigabe · kein UART-Trace durch die Diagnoseabfragen</footer>
 </main>
 <script>
 'use strict';
@@ -149,5 +192,78 @@ async function refresh(){
   }finally{polling=false}
 }
 setInterval(refresh,1000);refresh();
+// OTA-Dialog: unveraenderte HTTP-Endpunkte und physische Freigabe wie auf /ota.
+(function(){
+
+const el=id=>document.getElementById('ota'+(id==='otaForm'?'uploadForm':id));
+let token='', ready=false, busy=false, slotBytes=0;
+async function status(){
+ try{
+  const r=await fetch('/api/v1/ota/status',{cache:'no-store'});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const x=await r.json();
+  token=x.csrf||'';
+  slotBytes=x.slot_bytes||0;
+  ready=!!x.armed&&!!x.supported&&!x.active&&!x.prepared;
+  el('status').textContent=x.active?'Firmware-Update läuft – Motor gesperrt':
+    x.armed?'OTA freigegeben – noch '+Math.ceil(x.arm_ms/1000)+' Sekunden':
+    x.supported?'OTA gesperrt – rote STOP-Taste 3 Sekunden halten':
+                'OTA mit dieser Partitionstabelle nicht verfügbar';
+  el('slot').textContent='Aktuelle Firmware '+x.firmware+
+    ' · App-Slot '+x.running_slot+
+    ' · OTA-Slot '+(slotBytes?Math.floor(slotBytes/1024)+' KiB':'nicht vorhanden');
+  const f=el('bin').files[0];
+  el('go').disabled=busy||!ready||!f||f.size>slotBytes;
+  if(f&&f.size>slotBytes)el('message').textContent='Firmware zu groß für die OTA-Partition.';
+  if(!busy&&x.result==='failed')el('message').textContent='Letzter OTA-Versuch fehlgeschlagen. Bisherige Firmware bleibt aktiv.';
+ }catch(e){
+  if(!busy)el('status').textContent='OTA-Status nicht erreichbar';
+  el('go').disabled=true;
+ }
+}
+el('bin').addEventListener('change',status);
+el('otaForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const f=el('bin').files[0];
+ if(!f||!ready||!token||f.size<=0||f.size>slotBytes||busy)return;
+ if(!f.name.toLowerCase().endsWith('.bin')){el('message').textContent='Bitte eine .bin-Datei auswählen.';return;}
+ if(!confirm('Firmware '+f.name+' ('+Math.ceil(f.size/1024)+' KiB) jetzt installieren?\nDer FY startet danach automatisch neu.'))return;
+ busy=true;el('go').disabled=true;
+ el('message').textContent='Prüfe OTA-Freigabe …';
+ try{
+  const prep=await fetch('/api/v1/ota/prepare',{
+   method:'POST',
+   body:new URLSearchParams({csrf:token,size:String(f.size)})
+  });
+  if(!prep.ok)throw Error(await prep.text());
+  el('message').textContent='Übertrage Firmware …';
+  const data=new FormData();
+  data.append('firmware',f,f.name);
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/v1/ota/upload?csrf='+encodeURIComponent(token));
+  xhr.upload.onprogress=e=>{
+   if(!e.lengthComputable)return;
+   const pct=Math.min(99,Math.floor(e.loaded*100/e.total));
+   el('bar').value=pct;
+   el('progressLabel').textContent='Übertragung: '+pct+' %';
+   if(pct>=99)el('message').textContent='Übertragung abgeschlossen. Prüfe Firmware …';
+  };
+  xhr.onload=()=>{
+   if(xhr.status===200){
+    el('bar').value=100;
+    el('progressLabel').textContent='100 % – Firmware geprüft';
+    el('message').textContent='Update erfolgreich! Der FY startet jetzt neu. Danach die Seite neu laden.';
+   }else{
+    el('message').textContent='Update fehlgeschlagen: '+xhr.responseText;
+   }
+   busy=false;
+  };
+  xhr.onerror=()=>{el('message').textContent='Verbindung abgebrochen. Bei unvollständigem Upload bleibt die bisherige Firmware aktiv.';busy=false;};
+  xhr.send(data);
+ }catch(err){el('message').textContent='OTA konnte nicht gestartet werden: '+err.message;busy=false;}
+});
+status();setInterval(()=>{if(!busy)status();},1500);
+
+})();
 </script>
 </body></html>)FYDIAG";
