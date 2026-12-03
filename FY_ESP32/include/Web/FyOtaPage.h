@@ -25,11 +25,26 @@ button:disabled{opacity:.45;cursor:default}
 progress{display:block;width:100%;height:22px;margin:12px 0;accent-color:#44bfce}
 #message{white-space:pre-wrap;overflow-wrap:anywhere}
 code{overflow-wrap:anywhere}
+
+/* Gemeinsame, schlanke FY-Hauptnavigation (Entwurf #195). */
+.fy-nav{display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:1190px;margin:0 auto;padding:12px 20px 2px}
+.fy-nav a{display:inline-block;padding:9px 15px;border:1px solid transparent;border-radius:8px;color:#b9d1df;text-decoration:none;font-size:14px;font-weight:650}
+.fy-nav a:hover,.fy-nav a:focus-visible{background:#234b5f;border-color:#41697a;color:#fff}
+.fy-nav a[aria-current="page"]{background:#1b5367;border-color:#3a8196;color:#edfaff}
+@media(max-width:650px){.fy-nav{padding:10px 10px 2px;gap:3px}.fy-nav a{padding:8px 10px;font-size:13px}}
 </style>
 </head>
-<body><main>
+<body>
+<nav class="fy-nav" aria-label="Hauptnavigation">
+<a href="/">Bedienung</a>
+<a href="/diagnostics">Diagnose</a>
+<a href="/parameters">Parameter</a>
+<a href="/network">Netzwerk</a>
+<a href="/info">Info</a>
+</nav>
+<main>
 <h1>FY UVB · Firmware-Update</h1>
-<p><a href="/">Bedienpult</a> · <a href="/network">Netzwerk</a> · <a href="/diagnostics">Diagnose</a></p>
+
 <section>
 <h2>Status</h2>
 <p id="status">Prüfe OTA-Bereitschaft …</p>
