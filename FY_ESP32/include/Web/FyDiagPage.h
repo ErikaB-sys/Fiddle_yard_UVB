@@ -30,10 +30,25 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:350px;overflow:auto;b
 footer{margin-top:8px;color:var(--mute);font-size:13px}
 @media(max-width:720px){main{padding:15px 10px}.grid{grid-template-columns:1fr 1fr}.wide{grid-column:span 2}}
 @media(max-width:480px){.grid{grid-template-columns:1fr}.wide{grid-column:span 1}.pills{grid-template-columns:repeat(2,1fr)}}
+
+/* Gemeinsame, schlanke FY-Hauptnavigation (Entwurf #195). */
+.fy-nav{display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:1190px;margin:0 auto;padding:12px 20px 2px}
+.fy-nav a{display:inline-block;padding:9px 15px;border:1px solid transparent;border-radius:8px;color:#b9d1df;text-decoration:none;font-size:14px;font-weight:650}
+.fy-nav a:hover,.fy-nav a:focus-visible{background:#234b5f;border-color:#41697a;color:#fff}
+.fy-nav a[aria-current="page"]{background:#1b5367;border-color:#3a8196;color:#edfaff}
+@media(max-width:650px){.fy-nav{padding:10px 10px 2px;gap:3px}.fy-nav a{padding:8px 10px;font-size:13px}}
 </style>
 </head>
-<body><main>
-<header><h1>FY UVB · Diagnose</h1><a href="/">← Bedienpult</a><a href="/network">Netzwerk</a><a href="/ota">OTA</a><span class="small" id="connection">Verbinde …</span></header>
+<body>
+<nav class="fy-nav" aria-label="Hauptnavigation">
+<a href="/">Bedienung</a>
+<a href="/diagnostics" aria-current="page">Diagnose</a>
+<a href="/parameters">Parameter</a>
+<a href="/network">Netzwerk</a>
+<a href="/info">Info</a>
+</nav>
+<main>
+<header><h1>FY UVB · Diagnose</h1><span class="small" id="connection">Verbinde …</span></header>
 <div class="grid">
 <section class="card"><h2>Motor und Bühne</h2>
 <div class="metric"><span>Zustand</span><strong id="state">–</strong></div>
