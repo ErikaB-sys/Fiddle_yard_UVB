@@ -123,6 +123,15 @@ public:
     /** @brief Stellt die Rampen-Standardwerte wieder her. */
     bool restoreRampDefaults(bool& changed);
     bool rampParametersValid() const { return _rampParametersValid; }
+    /** @brief Liest eine der vier tatsaechlich verwendeten REF-Frequenzen. */
+    bool getRefSpeedParameter(uint8_t id, uint32_t& value) const;
+    /** @brief Aendert eine REF-Frequenz im RAM (40..800 Schritte/s). */
+    bool setRefSpeedParameter(uint8_t id, uint32_t value);
+    /** @brief Sichert die vier REF-Frequenzen in eigenem NVM-Segment. */
+    bool saveRefSpeedParameters(bool& changed);
+    /** @brief Schreibt sichere REF-Defaults und veroeffentlicht sie. */
+    bool restoreRefSpeedDefaults(bool& changed);
+    bool refSpeedParametersValid() const { return _refSpeedParametersValid; }
     void invalidateCurrentReference() { _ReferenceValid = false; }
     /** @brief Aendert eine Gleisposition nur im RAM; prueft den Wertebereich. */
         bool setTrackPosition(uint8_t track, uint32_t position);
@@ -173,6 +182,9 @@ private:
     bool _storedCalibValid = false;
     bool _tracksValid = false;
     bool _rampParametersValid = false;
+    bool _refSpeedParametersValid = false;
+    // Reihenfolge: V_REF_MIN, V_REF, V_REF_SEEK, V_REF_APPROACH.
+    uint16_t _refSpeeds[4]{80U, 300U, 160U, 200U};
     uint8_t _nvmFaultMask = 0U;
     uint32_t _savedCalibration[3]{};
     uint32_t _measuredCalibration[3]{};
