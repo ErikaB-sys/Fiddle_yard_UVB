@@ -8,6 +8,7 @@
 #include "NetworkSettings.h"
 #include "OtaGuard.h"
 #include "Web/FyOtaPage.h"
+#include "Web/FySecondaryPages.h"
 #include "Web/FyWebPage.h"
 #include <WiFi.h>
 #include <WebServer.h>
@@ -664,6 +665,14 @@ void configureRoutes() {
     webServer.on("/network", HTTP_GET, []() {
         webServer.sendHeader("Cache-Control", "no-store");
         webServer.send_P(200, "text/html; charset=utf-8", FY_NETWORK_PAGE);
+    });
+    webServer.on("/parameters", HTTP_GET, []() {
+        webServer.sendHeader("Cache-Control", "no-store");
+        webServer.send_P(200, "text/html; charset=utf-8", FY_PARAMETERS_PAGE);
+    });
+    webServer.on("/info", HTTP_GET, []() {
+        webServer.sendHeader("Cache-Control", "no-store");
+        webServer.send_P(200, "text/html; charset=utf-8", FY_INFO_PAGE);
     });
     webServer.on("/ota", HTTP_GET, []() {
         if (isSetupClient() || !isStationClient()) {
