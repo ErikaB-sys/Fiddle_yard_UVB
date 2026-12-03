@@ -6,7 +6,12 @@
 
 Dort stehen der aktuelle Iststand, der verbindliche Schnittstellenvertrag und die Abgrenzung zu historischen Entwicklungsunterlagen.
 
-**Aktueller Stand:** `main`, Firmware **2.1.0** (01.11.2026) · **Projekt:** `FY_ESP32/`. Grundlage: risikobasierte HW3-Regression vom 01.11.2026 und abgeschlossenes Modul-Cleanup.
+**Aktueller Projektstand:** Release-Vorbereitung **3.5.0** (03.12.2026), `FY_ESP32/`. Webbedienung und OTA wurden in der realen FY genutzt; Gleis-/Fahrabnahme und Build der letzten Geschwindigkeitsänderung stehen noch aus.
+
+- [Release-Notizen 3.5.0](docs/RELEASE_3.5.0.md)
+- [Status und Prüfung offener Issues vom 03.12.2026](docs/STATUS_2026-12-03.md)
+
+**Historische Dokumentation:** Die weiter unten erhaltenen Angaben zu 2.1.0 beziehen sich auf die damalige HW3-Baseline, nicht auf den heutigen Funktionsumfang.
 
 ## Zum Nachschlagen
 
@@ -25,7 +30,7 @@ Relative Fahrt erfolgt über **MOVE mit Richtungsangabe**. LEFT/RIGHT entfallen.
 
 Historische HW2-Build- und Testabläufe stehen in den [Berichten](docs/reports/) und im [Testprotokoll](docs/MOTOR_TIMER_BENCH.md). Die frühere lange Projekt-README bleibt über die Git-Historie zugänglich; ihre Startwerte und damaligen nächsten Schritte sind kein aktueller Arbeitsplan.
 
-## Release 2.1.0
+## Archiv: Release 2.1.0 (01.11.2026)
 
 Gegenueber 2.0.0: bereinigte und dokumentierte ESP32-Module, aktualisierte UART- und NVM-Pfade, verbesserte Keyboard-/OLED-Bedienung und verfuegbarkeitsbasierte STATUS 10/50-Abfragen. Die lokale Motor-, Referenz- und STOP-Grundfunktion bleibt erhalten. `GET_FIRMWARE` meldet `VER: 2.1.0`; der UART-Startbanner zeigt die Version ebenfalls.
 
