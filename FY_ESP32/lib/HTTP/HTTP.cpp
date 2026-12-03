@@ -470,6 +470,118 @@ bool sendMotorCommand(const char* name, uint8_t id,
 #endif
 }
 
+
+/** @brief Erlaubt nur wirklich angebundene, schreibbare FY-Parameter. */
+bool writableParameterId(uint8_t id) {
+    return (id >= static_cast<uint8_t>(ParamId::V_MIN) &&
+            id <= static_cast<uint8_t>(ParamId::V_POS)) ||
+           (id >= static_cast<uint8_t>(ParamId::ACC1) &&
+            id <= static_cast<uint8_t>(ParamId::KONST_MIN)) ||
+           (id >= static_cast<uint8_t>(ParamId::TRACK_BG1) &&
+            id <= static_cast<uint8_t>(ParamId::TRACK_BG5));
+}
+
+/** @brief Liest dezimale Formularwerte ohne implizite 0-Konvertierung. */
+bool parseParameterNumber(const String& raw, uint32_t& number) {
+    if (raw.isEmpty() || raw.length() > 8U) return false;
+    number = 0U;
+    for (size_t i = 0; i < raw.length(); ++i) {
+        if (raw[i] < '0' || raw[i] > '9') return false;
+        number = number * 10U + static_cast<uint32_t>(raw[i] - '0');
+    }
+    return number <= 0xFFFFFFU;
+}
+
+/** @brief Uebergibt SET_PARAM/SAVE an dieselbe Muninn-Queue wie UART.
+ * @note Ein Timeout ist UNKNOWN; weder ACK noch automatische Wiederholung.
+ */
+bool sendParameterCommand(const char* name, uint8_t parameter, uint32_t payload) {
+#if FY_HTTP_WEB_TEST_CONTROL
+    if (httpContext == nullptr || httpContext->httpEvents == nullptr) {
+        reply(name, 503, "NACK", "NOT_READY");
+        return false;
+    }
+    CommandMessage command{};
+    command.id = CMD_SET_PARAM;
+    command.length = 5U; // Kommando-ID plus vier Datenbytes.
+    command.data[0] = parameter;
+    command.data[1] = static_cast<uint8_t>(payload);
+    command.data[2] = static_cast<uint8_t>(payload >> 8U);
+    command.data[3] = static_cast<uint8_t>(payload >> 16U);
+    httpSequence = (httpSequence % kHttpSequenceMask) + 1U;
+    command.sequence = kHttpSequenceTag | httpSequence;
+    if (!CommandRouter_enqueue(httpContext, command, false)) {
+        reply(name, 503, "NACK", "QUEUE_BUSY");
+        return false;
+    }
+    MotorEvent event{};
+    const TickType_t start = xTaskGetTickCount();
+    const TickType_t timeout = pdMS_TO_TICKS(kMotorAckTimeoutMs);
+    while ((xTaskGetTickCount() - start) < timeout) {
+        const TickType_t remaining = timeout - (xTaskGetTickCount() - start);
+        if (xQueueReceive(httpContext->httpEvents, &event, remaining) != pdTRUE)
+            break;
+        if (event.sequence != command.sequence || event.commandId != command.id)
+            continue;
+        if (event.responseId == STATUS_ACK && event.responseData == command.id) {
+            reply(name, 202, "ACK", "ACCEPTED_BY_MUNINN");
+            return true;
+        }
+        if (event.responseId == STATUS_NACK) {
+            const char* reason = motorNackReason(event.responseData);
+            reply(name,
+                  strcmp(reason, "BUSY") == 0 ? 409 :
+                  strcmp(reason, "NOT_READY") == 0 ? 423 : 400,
+                  "NACK", reason);
+            return false;
+        }
+    }
+    reply(name, 504, "UNKNOWN", "MOTOR_ACK_TIMEOUT");
+    return false;
+#else
+    (void)parameter;
+    (void)payload;
+    reply(name, 423, "NACK", "WEB_TEST_DISABLED");
+    return false;
+#endif
+}
+
+/** @brief FY-Parameter als reine Muninn-RAM-Snapshots, ohne NVM-Lesezugriff. */
+String parametersJson() {
+    constexpr uint8_t ids[] = {
+        0x30U, 0x31U, 0x32U, 0x33U, 0x34U,
+        0x01U, 0x02U, 0x03U,
+        0x06U, 0x07U, 0x08U, 0x09U,
+        0x0AU, 0x0BU, 0x0CU, 0x0DU,
+        0x0EU, 0x0FU, 0x10U, 0x11U,
+        0x12U, 0x13U,
+        0x20U, 0x21U, 0x22U
+    };
+    String json;
+    json.reserve(640);
+    json += F("{\"values\":{");
+    for (size_t i = 0; i < sizeof(ids) / sizeof(ids[0]); ++i) {
+        if (i != 0U) json += ',';
+        json += '"';
+        json += String(ids[i]);
+        json += F("\":");
+        uint32_t value = 0U;
+        if (Muninn_getParamSnapshot(ids[i], value)) json += String(value);
+        else json += F("null");
+    }
+    json += F("},\"owner\":");
+    json += isWebOwner() ? F("true") : F("false");
+    json += F(",\"busy\":");
+    json += controlStandstill() ? F("false") : F("true");
+    json += F(",\"mode\":\"");
+    json += controlMode.load() == static_cast<uint8_t>(ControlMode::REMOTE) ? "REMOTE" :
+            controlMode.load() == static_cast<uint8_t>(ControlMode::AUTO) ? "AUTO" : "LOCAL";
+    json += F("\",\"nvm_status\":");
+    json += String(Muninn_nvmStatusSnapshot());
+    json += '}';
+    return json;
+}
+
 /** @brief Reale Schrittlage auf die grafische BG-Skala 1..5 abbilden.
  * @return false bei fehlender REF, ungueltiger Tracktabelle oder unbekannter Lage.
  */
@@ -796,6 +908,67 @@ void configureRoutes() {
     webServer.on("/api/v1/status", HTTP_GET, []() {
         webServer.sendHeader("Cache-Control", "no-store");
         webServer.send(200, "application/json", statusJson());
+    });
+
+    webServer.on("/api/v1/parameters", HTTP_GET, []() {
+        if (!isStationClient() || isSetupClient()) {
+            webServer.send(403, "text/plain", "HOME_NETWORK_ONLY");
+            return;
+        }
+        webServer.sendHeader("Cache-Control", "no-store");
+        webServer.send(200, "application/json", parametersJson());
+    });
+    webServer.on("/api/v1/parameters/set", HTTP_POST, []() {
+        if (OtaGuard_active() || pendingNetworkTest || isSetupClient() ||
+            !isStationClient()) {
+            reply("PARAM_SET", 423, "NACK", "NOT_AVAILABLE");
+            return;
+        }
+        expireWebLease();
+        if (!isWebOwner()) {
+            reply("PARAM_SET", 423, "NACK", "NOT_OWNER");
+            return;
+        }
+        if (!controlStandstill()) {
+            reply("PARAM_SET", 409, "NACK", "BUSY");
+            return;
+        }
+        uint32_t id = 0U, value = 0U;
+        if (!parseParameterNumber(webServer.arg("id"), id) ||
+            !parseParameterNumber(webServer.arg("value"), value) ||
+            !writableParameterId(static_cast<uint8_t>(id)) || id > 0xFFU) {
+            reply("PARAM_SET", 400, "NACK", "INVALID_PARAMETER");
+            return;
+        }
+        (void)sendParameterCommand("PARAM_SET", static_cast<uint8_t>(id), value);
+    });
+    webServer.on("/api/v1/parameters/save", HTTP_POST, []() {
+        if (OtaGuard_active() || pendingNetworkTest || isSetupClient() ||
+            !isStationClient()) {
+            reply("PARAM_SAVE", 423, "NACK", "NOT_AVAILABLE");
+            return;
+        }
+        expireWebLease();
+        if (!isWebOwner()) {
+            reply("PARAM_SAVE", 423, "NACK", "NOT_OWNER");
+            return;
+        }
+        if (!controlStandstill()) {
+            reply("PARAM_SAVE", 409, "NACK", "BUSY");
+            return;
+        }
+        uint32_t area = 0U;
+        if (!parseParameterNumber(webServer.arg("area"), area) ||
+            (area != static_cast<uint8_t>(ParamSaveArea::TRACK_POSITIONS) &&
+             area != static_cast<uint8_t>(ParamSaveArea::MOTOR_PARAMETERS))) {
+            reply("PARAM_SAVE", 400, "NACK", "INVALID_PARAMETER");
+            return;
+        }
+        const uint32_t payload = area |
+            (static_cast<uint32_t>(PARAM_SAVE_PATTERN_1) << 8U) |
+            (static_cast<uint32_t>(PARAM_SAVE_PATTERN_2) << 16U);
+        (void)sendParameterCommand("PARAM_SAVE",
+                                   static_cast<uint8_t>(ParamId::SAVE), payload);
     });
     webServer.on("/api/v1/diagnostics", HTTP_GET, []() {
         webServer.sendHeader("Cache-Control", "no-store");
