@@ -162,7 +162,7 @@ bool Motor::referenceBegin(bool full) {
         _active = true;
         _position = 0U; // Before finding motor-side endstop, coordinate unknown.
         stepTimerReferenceSetPosition(0U);
-        if (!referenceLaunch(false, 160U, false, false)) {
+        if (!referenceLaunch(false, _refSpeeds[2], false, false)) {
             referenceFail();
             return false;
         }
@@ -190,7 +190,7 @@ void Motor::referenceUpdate() {
             stepTimerReferenceSetPosition(_position);
             if (!_full) return referenceFinish();
             _stage = RefRunState::SEEK_OPPOSITE;
-            if (!referenceLaunch(true, 300U, false, true)) referenceFail();
+            if (!referenceLaunch(true, _refSpeeds[1], false, true)) referenceFail();
             return;
         case RefRunState::SEEK_OPPOSITE:
             if (s.reason != ReferenceEnd::ENDSTOP)
@@ -204,14 +204,14 @@ void Motor::referenceUpdate() {
                     target = _oppositeEnd > 100U ? _oppositeEnd - 100U : 0U;
                 if (target >= _position) return referenceFail();
                 _stage = RefRunState::APPROACH;
-                if (!referenceLaunch(false, 200U, false, false,
+                if (!referenceLaunch(false, _refSpeeds[3], false, false,
                             static_cast<uint16_t>(_position - target))) referenceFail();
             }
             return;
         case RefRunState::APPROACH:
             if (s.reason != ReferenceEnd::STEP_LIMIT) return referenceFail();
             _stage = RefRunState::FIRST_PASS;
-            if (!referenceLaunch(false, 80U, true, false)) referenceFail();
+            if (!referenceLaunch(false, _refSpeeds[0], true, false)) referenceFail();
             return;
         case RefRunState::FIRST_PASS:
             if (s.reason != ReferenceEnd::REF_EXIT)
@@ -223,14 +223,14 @@ void Motor::referenceUpdate() {
                 if (target >= _position || _position - target > UINT16_MAX)
                     return referenceFail();
                 _stage = RefRunState::BACKOFF;
-                if (!referenceLaunch(false, 80U, false, false,
+                if (!referenceLaunch(false, _refSpeeds[0], false, false,
                             static_cast<uint16_t>(_position - target))) referenceFail();
             }
             return;
         case RefRunState::BACKOFF:
             if (s.reason != ReferenceEnd::STEP_LIMIT) return referenceFail();
             _stage = RefRunState::SECOND_PASS;
-            if (!referenceLaunch(true, 80U, true, false)) referenceFail();
+            if (!referenceLaunch(true, _refSpeeds[0], true, false)) referenceFail();
             return;
         case RefRunState::SECOND_PASS:
             if (s.reason != ReferenceEnd::REF_EXIT)
@@ -407,6 +407,7 @@ std::atomic<uint8_t> httpSensorLevelsSnapshot{0U};
 std::atomic<bool> stopLatchedSnapshot{true}; // high byte valid mask, low byte fault mask
 std::atomic<uint32_t> nvmTrackValues[5]{};
 std::atomic<uint32_t> nvmRampValues[17]{};
+std::atomic<uint32_t> nvmRefSpeedValues[4]{};
 std::atomic<uint32_t> nvmCalibrationValues[3]{};
 std::atomic<uint32_t> trackSnapshot{
     static_cast<uint32_t>(TRACK_STATUS_ERROR) << 16U
@@ -541,6 +542,18 @@ bool Muninn_getParamSnapshot(uint8_t id, uint32_t& value) {
             .load(std::memory_order_acquire);
         return value <= 0xFFFFFFU;
     }
+    if ((valid & 0x08U) != 0U) {
+        uint8_t idx = 0U;
+        if (id == static_cast<uint8_t>(ParamId::V_REF_MIN)) idx = 0U;
+        else if (id == static_cast<uint8_t>(ParamId::V_REF)) idx = 1U;
+        else if (id == static_cast<uint8_t>(ParamId::V_REF_SEEK)) idx = 2U;
+        else if (id == static_cast<uint8_t>(ParamId::V_REF_APPROACH)) idx = 3U;
+        else idx = 0xFFU;
+        if (idx != 0xFFU) {
+            value = nvmRefSpeedValues[idx].load(std::memory_order_acquire);
+            return true;
+        }
+    }
     if ((valid & 0x04U) != 0U) {
         uint8_t idx=0U;
         if(id>=static_cast<uint8_t>(ParamId::ACC1)&&id<=static_cast<uint8_t>(ParamId::B2_ST))
@@ -589,6 +602,7 @@ void publishNvmSnapshot(const Motor& motor, uint8_t faults,
     if (calibValid) valid |= 0x01U;
     if (tracksValid) valid |= 0x02U;
     if (motor.rampParametersValid()) valid |= 0x04U;
+    if (motor.refSpeedParametersValid()) valid |= 0x08U;
     nvmStatusSnapshot.store(
         static_cast<uint16_t>(faults) |
         (static_cast<uint16_t>(valid) << 8U),
@@ -626,6 +640,38 @@ void packRamp(const uint16_t (&v)[17],uint8_t (&raw)[34]) {
 void unpackRamp(const uint8_t (&raw)[34],uint16_t (&v)[17]) {
     for(uint8_t i=0;i<17;++i)v[i]=static_cast<uint16_t>(raw[2*i]|(static_cast<uint16_t>(raw[2*i+1])<<8U));
 }
+
+/** @brief Mappt die vier REF-Parameter-IDs auf ihr separates Datensegment. */
+bool refSpeedIndex(uint8_t id, uint8_t& idx) {
+    if (id == static_cast<uint8_t>(ParamId::V_REF_MIN)) idx = 0U;
+    else if (id == static_cast<uint8_t>(ParamId::V_REF)) idx = 1U;
+    else if (id == static_cast<uint8_t>(ParamId::V_REF_SEEK)) idx = 2U;
+    else if (id == static_cast<uint8_t>(ParamId::V_REF_APPROACH)) idx = 3U;
+    else return false;
+    return true;
+}
+constexpr uint16_t kRefSpeedDefaults[4]{80U, 300U, 160U, 200U};
+bool refSpeedValid(const uint16_t (&values)[4]) {
+    for (uint8_t i = 0U; i < 4U; ++i)
+        if (values[i] < 40U || values[i] > 800U) return false;
+    return true;
+}
+void publishRefSpeeds(const uint16_t (&values)[4]) {
+    for (uint8_t i = 0U; i < 4U; ++i)
+        nvmRefSpeedValues[i].store(values[i], std::memory_order_release);
+}
+void packRefSpeeds(const uint16_t (&values)[4], uint8_t (&raw)[8]) {
+    for (uint8_t i = 0U; i < 4U; ++i) {
+        raw[2U*i] = static_cast<uint8_t>(values[i]);
+        raw[2U*i+1U] = static_cast<uint8_t>(values[i] >> 8U);
+    }
+}
+void unpackRefSpeeds(const uint8_t (&raw)[8], uint16_t (&values)[4]) {
+    for (uint8_t i = 0U; i < 4U; ++i)
+        values[i] = static_cast<uint16_t>(raw[2U*i] |
+               (static_cast<uint16_t>(raw[2U*i+1U]) << 8U));
+}
+
 bool paramIndex(uint8_t id,uint8_t& idx) {
     if(id>=static_cast<uint8_t>(ParamId::ACC1)&&id<=static_cast<uint8_t>(ParamId::B2_ST))
         idx=static_cast<uint8_t>(id-static_cast<uint8_t>(ParamId::ACC1));
