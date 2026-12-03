@@ -714,6 +714,55 @@ bool Motor::restoreRampDefaults(bool& changed) {
     _rampParametersValid=true;_nvmFaultMask&=static_cast<uint8_t>(~0x04U);
     publishNvmSnapshot(*this,_nvmFaultMask,_storedCalibValid,_tracksValid);return true;
 }
+
+bool Motor::getRefSpeedParameter(uint8_t id, uint32_t& value) const {
+    uint8_t idx = 0U;
+    if (!_refSpeedParametersValid || !refSpeedIndex(id, idx)) return false;
+    value = _refSpeeds[idx];
+    return true;
+}
+bool Motor::setRefSpeedParameter(uint8_t id, uint32_t value) {
+    uint8_t idx = 0U;
+    if (!_refSpeedParametersValid || !refSpeedIndex(id, idx) ||
+        value < 40U || value > 800U) return false;
+    _refSpeeds[idx] = static_cast<uint16_t>(value);
+    publishRefSpeeds(_refSpeeds);
+    return true;
+}
+bool Motor::saveRefSpeedParameters(bool& changed) {
+    changed = false;
+    if (!_refSpeedParametersValid || !refSpeedValid(_refSpeeds)) return false;
+    uint8_t raw[8]{};
+    packRefSpeeds(_refSpeeds, raw);
+    const NVM nvm{};
+    const NvmResult result = nvm.save(NvmRecord::REFERENCE_PARAMETERS, raw);
+    if (result != NvmResult::OK && result != NvmResult::UNCHANGED) {
+        _nvmFaultMask |= 0x08U;
+        publishNvmSnapshot(*this, _nvmFaultMask, _storedCalibValid, _tracksValid);
+        return false;
+    }
+    changed = result == NvmResult::OK;
+    _nvmFaultMask &= static_cast<uint8_t>(~0x08U);
+    publishNvmSnapshot(*this, _nvmFaultMask, _storedCalibValid, _tracksValid);
+    return true;
+}
+bool Motor::restoreRefSpeedDefaults(bool& changed) {
+    changed = false;
+    for (uint8_t i = 0U; i < 4U; ++i)
+        if (_refSpeeds[i] != kRefSpeedDefaults[i]) changed = true;
+    uint8_t raw[8]{};
+    packRefSpeeds(kRefSpeedDefaults, raw);
+    const NVM nvm{};
+    const NvmResult result = nvm.save(NvmRecord::REFERENCE_PARAMETERS, raw);
+    if (result != NvmResult::OK && result != NvmResult::UNCHANGED) return false;
+    for (uint8_t i = 0U; i < 4U; ++i) _refSpeeds[i] = kRefSpeedDefaults[i];
+    publishRefSpeeds(_refSpeeds);
+    _refSpeedParametersValid = true;
+    _nvmFaultMask &= static_cast<uint8_t>(~0x08U);
+    publishNvmSnapshot(*this, _nvmFaultMask, _storedCalibValid, _tracksValid);
+    return true;
+}
+
 void Motor::initializeStorage() {
     const NVM nvm{};
     uint8_t rawCalib[12]{};
@@ -778,6 +827,26 @@ void Motor::initializeStorage() {
             _rampParametersValid=true;
         } else _nvmFaultMask |= 0x04U;
     } else _nvmFaultMask |= 0x04U;
+    // Separater CRC-Record: keine Migration und kein Umschreiben des bestehenden Motor-v2.
+    uint8_t rawRef[8]{};
+    NvmResult rr = nvm.load(NvmRecord::REFERENCE_PARAMETERS, rawRef);
+    if (rr == NvmResult::NOT_FOUND) {
+        packRefSpeeds(kRefSpeedDefaults, rawRef);
+        rr = nvm.save(NvmRecord::REFERENCE_PARAMETERS, rawRef);
+    }
+    if (rr == NvmResult::OK || rr == NvmResult::UNCHANGED) {
+        uint16_t speeds[4]{};
+        unpackRefSpeeds(rawRef, speeds);
+        if (refSpeedValid(speeds)) {
+            for (uint8_t i = 0U; i < 4U; ++i) _refSpeeds[i] = speeds[i];
+            publishRefSpeeds(_refSpeeds);
+            _refSpeedParametersValid = true;
+        } else {
+            _nvmFaultMask |= 0x08U;
+        }
+    } else {
+        _nvmFaultMask |= 0x08U; // CRC/Version defekt: kein stiller Default.
+    }
     publishNvmSnapshot(*this, _nvmFaultMask, _storedCalibValid, _tracksValid);
 }
 
