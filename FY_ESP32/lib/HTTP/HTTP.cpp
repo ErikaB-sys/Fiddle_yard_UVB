@@ -487,7 +487,7 @@ bool writableParameterId(uint8_t id) {
 
 /** @brief Liest dezimale Formularwerte ohne implizite 0-Konvertierung. */
 bool parseParameterNumber(const String& raw, uint32_t& number) {
-    if (raw.isEmpty() || raw.length() > 8U) return false;
+    if (raw.length() == 0U || raw.length() > 8U) return false;
     number = 0U;
     for (size_t i = 0; i < raw.length(); ++i) {
         if (raw[i] < '0' || raw[i] > '9') return false;
