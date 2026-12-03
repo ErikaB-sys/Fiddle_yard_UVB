@@ -475,6 +475,10 @@ bool sendMotorCommand(const char* name, uint8_t id,
 bool writableParameterId(uint8_t id) {
     return (id >= static_cast<uint8_t>(ParamId::V_MIN) &&
             id <= static_cast<uint8_t>(ParamId::V_POS)) ||
+           id == static_cast<uint8_t>(ParamId::V_REF_MIN) ||
+           id == static_cast<uint8_t>(ParamId::V_REF) ||
+           id == static_cast<uint8_t>(ParamId::V_REF_SEEK) ||
+           id == static_cast<uint8_t>(ParamId::V_REF_APPROACH) ||
            (id >= static_cast<uint8_t>(ParamId::ACC1) &&
             id <= static_cast<uint8_t>(ParamId::KONST_MIN)) ||
            (id >= static_cast<uint8_t>(ParamId::TRACK_BG1) &&
@@ -551,6 +555,7 @@ String parametersJson() {
     constexpr uint8_t ids[] = {
         0x30U, 0x31U, 0x32U, 0x33U, 0x34U,
         0x01U, 0x02U, 0x03U,
+        0x04U, 0x05U, 0x14U, 0x15U,
         0x06U, 0x07U, 0x08U, 0x09U,
         0x0AU, 0x0BU, 0x0CU, 0x0DU,
         0x0EU, 0x0FU, 0x10U, 0x11U,
@@ -960,7 +965,8 @@ void configureRoutes() {
         uint32_t area = 0U;
         if (!parseParameterNumber(webServer.arg("area"), area) ||
             (area != static_cast<uint8_t>(ParamSaveArea::TRACK_POSITIONS) &&
-             area != static_cast<uint8_t>(ParamSaveArea::MOTOR_PARAMETERS))) {
+             area != static_cast<uint8_t>(ParamSaveArea::MOTOR_PARAMETERS) &&
+             area != static_cast<uint8_t>(ParamSaveArea::REFERENCE_PARAMETERS))) {
             reply("PARAM_SAVE", 400, "NACK", "INVALID_PARAMETER");
             return;
         }
