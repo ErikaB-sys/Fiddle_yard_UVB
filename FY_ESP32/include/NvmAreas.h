@@ -12,6 +12,7 @@ namespace fy {
 enum class NvmArea : uint8_t {
     CALIBRATION = 0x00U,
     TRACK_POSITIONS = 0x01U,
-    MOTOR_PARAMETERS = 0x02U
+    MOTOR_PARAMETERS = 0x02U,
+    REFERENCE_PARAMETERS = 0x03U
 };
 } // namespace fy
