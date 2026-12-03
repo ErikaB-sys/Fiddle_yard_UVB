@@ -162,7 +162,7 @@ bool Motor::referenceBegin(bool full) {
         _active = true;
         _position = 0U; // Before finding motor-side endstop, coordinate unknown.
         stepTimerReferenceSetPosition(0U);
-        if (!referenceLaunch(false, 160U, false, false)) {
+        if (!referenceLaunch(false, _refSpeeds[2], false, false)) {
             referenceFail();
             return false;
         }
@@ -190,7 +190,7 @@ void Motor::referenceUpdate() {
             stepTimerReferenceSetPosition(_position);
             if (!_full) return referenceFinish();
             _stage = RefRunState::SEEK_OPPOSITE;
-            if (!referenceLaunch(true, 300U, false, true)) referenceFail();
+            if (!referenceLaunch(true, _refSpeeds[1], false, true)) referenceFail();
             return;
         case RefRunState::SEEK_OPPOSITE:
             if (s.reason != ReferenceEnd::ENDSTOP)
@@ -204,14 +204,14 @@ void Motor::referenceUpdate() {
                     target = _oppositeEnd > 100U ? _oppositeEnd - 100U : 0U;
                 if (target >= _position) return referenceFail();
                 _stage = RefRunState::APPROACH;
-                if (!referenceLaunch(false, 200U, false, false,
+                if (!referenceLaunch(false, _refSpeeds[3], false, false,
                             static_cast<uint16_t>(_position - target))) referenceFail();
             }
             return;
         case RefRunState::APPROACH:
             if (s.reason != ReferenceEnd::STEP_LIMIT) return referenceFail();
             _stage = RefRunState::FIRST_PASS;
-            if (!referenceLaunch(false, 80U, true, false)) referenceFail();
+            if (!referenceLaunch(false, _refSpeeds[0], true, false)) referenceFail();
             return;
         case RefRunState::FIRST_PASS:
             if (s.reason != ReferenceEnd::REF_EXIT)
@@ -223,14 +223,14 @@ void Motor::referenceUpdate() {
                 if (target >= _position || _position - target > UINT16_MAX)
                     return referenceFail();
                 _stage = RefRunState::BACKOFF;
-                if (!referenceLaunch(false, 80U, false, false,
+                if (!referenceLaunch(false, _refSpeeds[0], false, false,
                             static_cast<uint16_t>(_position - target))) referenceFail();
             }
             return;
         case RefRunState::BACKOFF:
             if (s.reason != ReferenceEnd::STEP_LIMIT) return referenceFail();
             _stage = RefRunState::SECOND_PASS;
-            if (!referenceLaunch(true, 80U, true, false)) referenceFail();
+            if (!referenceLaunch(true, _refSpeeds[0], true, false)) referenceFail();
             return;
         case RefRunState::SECOND_PASS:
             if (s.reason != ReferenceEnd::REF_EXIT)
@@ -407,6 +407,7 @@ std::atomic<uint8_t> httpSensorLevelsSnapshot{0U};
 std::atomic<bool> stopLatchedSnapshot{true}; // high byte valid mask, low byte fault mask
 std::atomic<uint32_t> nvmTrackValues[5]{};
 std::atomic<uint32_t> nvmRampValues[17]{};
+std::atomic<uint32_t> nvmRefSpeedValues[4]{};
 std::atomic<uint32_t> nvmCalibrationValues[3]{};
 std::atomic<uint32_t> trackSnapshot{
     static_cast<uint32_t>(TRACK_STATUS_ERROR) << 16U
@@ -541,6 +542,18 @@ bool Muninn_getParamSnapshot(uint8_t id, uint32_t& value) {
             .load(std::memory_order_acquire);
         return value <= 0xFFFFFFU;
     }
+    if ((valid & 0x08U) != 0U) {
+        uint8_t idx = 0U;
+        if (id == static_cast<uint8_t>(ParamId::V_REF_MIN)) idx = 0U;
+        else if (id == static_cast<uint8_t>(ParamId::V_REF)) idx = 1U;
+        else if (id == static_cast<uint8_t>(ParamId::V_REF_SEEK)) idx = 2U;
+        else if (id == static_cast<uint8_t>(ParamId::V_REF_APPROACH)) idx = 3U;
+        else idx = 0xFFU;
+        if (idx != 0xFFU) {
+            value = nvmRefSpeedValues[idx].load(std::memory_order_acquire);
+            return true;
+        }
+    }
     if ((valid & 0x04U) != 0U) {
         uint8_t idx=0U;
         if(id>=static_cast<uint8_t>(ParamId::ACC1)&&id<=static_cast<uint8_t>(ParamId::B2_ST))
@@ -589,6 +602,7 @@ void publishNvmSnapshot(const Motor& motor, uint8_t faults,
     if (calibValid) valid |= 0x01U;
     if (tracksValid) valid |= 0x02U;
     if (motor.rampParametersValid()) valid |= 0x04U;
+    if (motor.refSpeedParametersValid()) valid |= 0x08U;
     nvmStatusSnapshot.store(
         static_cast<uint16_t>(faults) |
         (static_cast<uint16_t>(valid) << 8U),
@@ -614,7 +628,7 @@ void putRamp(MotorProfileParam_t& p,const uint16_t (&v)[17]) {
 }
 bool rampValid(const uint16_t (&v)[17]) {
     for(uint8_t i=0;i<8;++i)if(v[i]==0U||v[i]>(i<4U?64U:128U))return false;
-    return v[8]>=40U&&v[8]<=800U&&v[9]>=40U&&v[9]<=800U&&
+    return v[8]>=40U&&v[8]<=800U&&v[9]>=40U&&v[9]<=1500U&&
            v[10]>=40U&&v[10]<=800U&&v[8]<=v[9]&&v[10]<=v[9];
 }
 void publishRamp(const uint16_t (&v)[17]) {
@@ -626,6 +640,38 @@ void packRamp(const uint16_t (&v)[17],uint8_t (&raw)[34]) {
 void unpackRamp(const uint8_t (&raw)[34],uint16_t (&v)[17]) {
     for(uint8_t i=0;i<17;++i)v[i]=static_cast<uint16_t>(raw[2*i]|(static_cast<uint16_t>(raw[2*i+1])<<8U));
 }
+
+/** @brief Mappt die vier REF-Parameter-IDs auf ihr separates Datensegment. */
+bool refSpeedIndex(uint8_t id, uint8_t& idx) {
+    if (id == static_cast<uint8_t>(ParamId::V_REF_MIN)) idx = 0U;
+    else if (id == static_cast<uint8_t>(ParamId::V_REF)) idx = 1U;
+    else if (id == static_cast<uint8_t>(ParamId::V_REF_SEEK)) idx = 2U;
+    else if (id == static_cast<uint8_t>(ParamId::V_REF_APPROACH)) idx = 3U;
+    else return false;
+    return true;
+}
+constexpr uint16_t kRefSpeedDefaults[4]{80U, 300U, 160U, 200U};
+bool refSpeedValid(const uint16_t (&values)[4]) {
+    for (uint8_t i = 0U; i < 4U; ++i)
+        if (values[i] < 40U || values[i] > 800U) return false;
+    return true;
+}
+void publishRefSpeeds(const uint16_t (&values)[4]) {
+    for (uint8_t i = 0U; i < 4U; ++i)
+        nvmRefSpeedValues[i].store(values[i], std::memory_order_release);
+}
+void packRefSpeeds(const uint16_t (&values)[4], uint8_t (&raw)[8]) {
+    for (uint8_t i = 0U; i < 4U; ++i) {
+        raw[2U*i] = static_cast<uint8_t>(values[i]);
+        raw[2U*i+1U] = static_cast<uint8_t>(values[i] >> 8U);
+    }
+}
+void unpackRefSpeeds(const uint8_t (&raw)[8], uint16_t (&values)[4]) {
+    for (uint8_t i = 0U; i < 4U; ++i)
+        values[i] = static_cast<uint16_t>(raw[2U*i] |
+               (static_cast<uint16_t>(raw[2U*i+1U]) << 8U));
+}
+
 bool paramIndex(uint8_t id,uint8_t& idx) {
     if(id>=static_cast<uint8_t>(ParamId::ACC1)&&id<=static_cast<uint8_t>(ParamId::B2_ST))
         idx=static_cast<uint8_t>(id-static_cast<uint8_t>(ParamId::ACC1));
@@ -668,6 +714,55 @@ bool Motor::restoreRampDefaults(bool& changed) {
     _rampParametersValid=true;_nvmFaultMask&=static_cast<uint8_t>(~0x04U);
     publishNvmSnapshot(*this,_nvmFaultMask,_storedCalibValid,_tracksValid);return true;
 }
+
+bool Motor::getRefSpeedParameter(uint8_t id, uint32_t& value) const {
+    uint8_t idx = 0U;
+    if (!_refSpeedParametersValid || !refSpeedIndex(id, idx)) return false;
+    value = _refSpeeds[idx];
+    return true;
+}
+bool Motor::setRefSpeedParameter(uint8_t id, uint32_t value) {
+    uint8_t idx = 0U;
+    if (!_refSpeedParametersValid || !refSpeedIndex(id, idx) ||
+        value < 40U || value > 800U) return false;
+    _refSpeeds[idx] = static_cast<uint16_t>(value);
+    publishRefSpeeds(_refSpeeds);
+    return true;
+}
+bool Motor::saveRefSpeedParameters(bool& changed) {
+    changed = false;
+    if (!_refSpeedParametersValid || !refSpeedValid(_refSpeeds)) return false;
+    uint8_t raw[8]{};
+    packRefSpeeds(_refSpeeds, raw);
+    const NVM nvm{};
+    const NvmResult result = nvm.save(NvmRecord::REFERENCE_PARAMETERS, raw);
+    if (result != NvmResult::OK && result != NvmResult::UNCHANGED) {
+        _nvmFaultMask |= 0x08U;
+        publishNvmSnapshot(*this, _nvmFaultMask, _storedCalibValid, _tracksValid);
+        return false;
+    }
+    changed = result == NvmResult::OK;
+    _nvmFaultMask &= static_cast<uint8_t>(~0x08U);
+    publishNvmSnapshot(*this, _nvmFaultMask, _storedCalibValid, _tracksValid);
+    return true;
+}
+bool Motor::restoreRefSpeedDefaults(bool& changed) {
+    changed = false;
+    for (uint8_t i = 0U; i < 4U; ++i)
+        if (_refSpeeds[i] != kRefSpeedDefaults[i]) changed = true;
+    uint8_t raw[8]{};
+    packRefSpeeds(kRefSpeedDefaults, raw);
+    const NVM nvm{};
+    const NvmResult result = nvm.save(NvmRecord::REFERENCE_PARAMETERS, raw);
+    if (result != NvmResult::OK && result != NvmResult::UNCHANGED) return false;
+    for (uint8_t i = 0U; i < 4U; ++i) _refSpeeds[i] = kRefSpeedDefaults[i];
+    publishRefSpeeds(_refSpeeds);
+    _refSpeedParametersValid = true;
+    _nvmFaultMask &= static_cast<uint8_t>(~0x08U);
+    publishNvmSnapshot(*this, _nvmFaultMask, _storedCalibValid, _tracksValid);
+    return true;
+}
+
 void Motor::initializeStorage() {
     const NVM nvm{};
     uint8_t rawCalib[12]{};
@@ -732,6 +827,26 @@ void Motor::initializeStorage() {
             _rampParametersValid=true;
         } else _nvmFaultMask |= 0x04U;
     } else _nvmFaultMask |= 0x04U;
+    // Separater CRC-Record: keine Migration und kein Umschreiben des bestehenden Motor-v2.
+    uint8_t rawRef[8]{};
+    NvmResult rr = nvm.load(NvmRecord::REFERENCE_PARAMETERS, rawRef);
+    if (rr == NvmResult::NOT_FOUND) {
+        packRefSpeeds(kRefSpeedDefaults, rawRef);
+        rr = nvm.save(NvmRecord::REFERENCE_PARAMETERS, rawRef);
+    }
+    if (rr == NvmResult::OK || rr == NvmResult::UNCHANGED) {
+        uint16_t speeds[4]{};
+        unpackRefSpeeds(rawRef, speeds);
+        if (refSpeedValid(speeds)) {
+            for (uint8_t i = 0U; i < 4U; ++i) _refSpeeds[i] = speeds[i];
+            publishRefSpeeds(_refSpeeds);
+            _refSpeedParametersValid = true;
+        } else {
+            _nvmFaultMask |= 0x08U;
+        }
+    } else {
+        _nvmFaultMask |= 0x08U; // CRC/Version defekt: kein stiller Default.
+    }
     publishNvmSnapshot(*this, _nvmFaultMask, _storedCalibValid, _tracksValid);
 }
 
@@ -1347,6 +1462,24 @@ void Muninn_motorTask(void* arg) {
                 emit(context,cmd,false,nackData(NackReason::INVALID_PARAMETER));
             } else emit(context,cmd,true,cmd.id);
         } else if (cmd.id == CMD_SET_PARAM &&
+                   (cmd.data[0] == static_cast<uint8_t>(ParamId::V_REF_MIN) ||
+                    cmd.data[0] == static_cast<uint8_t>(ParamId::V_REF) ||
+                    cmd.data[0] == static_cast<uint8_t>(ParamId::V_REF_SEEK) ||
+                    cmd.data[0] == static_cast<uint8_t>(ParamId::V_REF_APPROACH))) {
+            const uint32_t value = static_cast<uint32_t>(cmd.data[1]) |
+                (static_cast<uint32_t>(cmd.data[2]) << 8U) |
+                (static_cast<uint32_t>(cmd.data[3]) << 16U);
+            if (stepTimerRunning() || motorMoving.load(std::memory_order_acquire) ||
+                realTrackProfileActive || motor.referenceActive() ||
+                (motor.state() != MotorState_t::IDLE &&
+                 motor.state() != MotorState_t::STOPPED)) {
+                emit(context, cmd, false, nackData(NackReason::BUSY));
+            } else if (!motor.refSpeedParametersValid()) {
+                emit(context, cmd, false, nackData(NackReason::NOT_READY));
+            } else if (!motor.setRefSpeedParameter(cmd.data[0], value)) {
+                emit(context, cmd, false, nackData(NackReason::INVALID_PARAMETER));
+            } else emit(context, cmd, true, cmd.id);
+        } else if (cmd.id == CMD_SET_PARAM &&
                    cmd.data[0] >= static_cast<uint8_t>(ParamId::TRACK_BG1) &&
                    cmd.data[0] <= static_cast<uint8_t>(ParamId::TRACK_BG5)) {
             const uint32_t position = static_cast<uint32_t>(cmd.data[1]) |
@@ -1374,7 +1507,8 @@ void Muninn_motorTask(void* arg) {
             if (cmd.data[2] != PARAM_SAVE_PATTERN_1 ||
                 cmd.data[3] != PARAM_SAVE_PATTERN_2 ||
                 (cmd.data[1] != static_cast<uint8_t>(ParamSaveArea::TRACK_POSITIONS) &&
-                 cmd.data[1] != static_cast<uint8_t>(ParamSaveArea::MOTOR_PARAMETERS))) {
+                 cmd.data[1] != static_cast<uint8_t>(ParamSaveArea::MOTOR_PARAMETERS) &&
+                 cmd.data[1] != static_cast<uint8_t>(ParamSaveArea::REFERENCE_PARAMETERS))) {
                 emit(context, cmd, false, nackData(NackReason::INVALID_PARAMETER));
             } else if (stepTimerRunning() || motorMoving.load(std::memory_order_acquire) ||
                        realTrackProfileActive || motor.referenceActive() ||
@@ -1391,6 +1525,19 @@ void Muninn_motorTask(void* arg) {
                     if(changed) { motor.invalidateCurrentReference(); publishReference(motor); }
                     emit(context,cmd,true,cmd.id);
                 }
+            } else if (cmd.data[1] == static_cast<uint8_t>(ParamSaveArea::REFERENCE_PARAMETERS)) {
+                bool changed = false;
+                if (!motor.refSpeedParametersValid())
+                    emit(context, cmd, false, nackData(NackReason::NOT_READY));
+                else if (!motor.saveRefSpeedParameters(changed))
+                    emit(context, cmd, false, nackData(NackReason::EXECUTION_ERROR));
+                else {
+                    if (changed) {
+                        motor.invalidateCurrentReference();
+                        publishReference(motor);
+                    }
+                    emit(context, cmd, true, cmd.id);
+                }
             } else if (!motor.tracksValid()) {
                 emit(context, cmd, false, nackData(NackReason::NOT_READY));
             } else if (!motor.saveTrackPositions()) {
@@ -1403,7 +1550,8 @@ void Muninn_motorTask(void* arg) {
             if (cmd.data[2] != PARAM_SAVE_PATTERN_1 ||
                 cmd.data[3] != PARAM_SAVE_PATTERN_2 ||
                 (cmd.data[1] != static_cast<uint8_t>(ParamSaveArea::TRACK_POSITIONS) &&
-                 cmd.data[1] != static_cast<uint8_t>(ParamSaveArea::MOTOR_PARAMETERS))) {
+                 cmd.data[1] != static_cast<uint8_t>(ParamSaveArea::MOTOR_PARAMETERS) &&
+                 cmd.data[1] != static_cast<uint8_t>(ParamSaveArea::REFERENCE_PARAMETERS))) {
                 // Motor-Defaults erst nach fachlicher NVM-Anbindung; Kalibrierung nie.
                 emit(context, cmd, false, nackData(NackReason::INVALID_PARAMETER));
             } else if (stepTimerRunning() || motorMoving.load(std::memory_order_acquire) ||
@@ -1418,6 +1566,17 @@ void Muninn_motorTask(void* arg) {
                 else {
                     if(changed) { motor.invalidateCurrentReference(); publishReference(motor); }
                     emit(context,cmd,true,cmd.id);
+                }
+            } else if (cmd.data[1] == static_cast<uint8_t>(ParamSaveArea::REFERENCE_PARAMETERS)) {
+                bool changed = false;
+                if (!motor.restoreRefSpeedDefaults(changed))
+                    emit(context, cmd, false, nackData(NackReason::EXECUTION_ERROR));
+                else {
+                    if (changed) {
+                        motor.invalidateCurrentReference();
+                        publishReference(motor);
+                    }
+                    emit(context, cmd, true, cmd.id);
                 }
             } else if (!motor.restoreTrackDefaults()) {
                 emit(context, cmd, false, nackData(NackReason::EXECUTION_ERROR));

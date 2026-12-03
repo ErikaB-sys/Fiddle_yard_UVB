@@ -74,6 +74,8 @@ enum class ParamId : uint8_t {
     B2_LEN          = 0x11U,
     POSI_MIN        = 0x12U,
     KONST_MIN       = 0x13U,
+    V_REF_SEEK      = 0x14U, // Erste Anfahrt zum motorseitigen Endschalter
+    V_REF_APPROACH  = 0x15U, // Annaeherung an die Referenzfahne
 
     POS_LSR         = 0x20U, // Nur GET: Messwert der langen Referenzfahrt
     POS_REF_A       = 0x21U, // Nur GET: erste raeumliche Fahnenflanke

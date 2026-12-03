@@ -25,15 +25,17 @@ struct NvmDescriptor_t {
 constexpr NvmDescriptor_t kDescriptors[]{
     {NvmRecord::CALIBRATION,     "calib",  1U, 12U},
     {NvmRecord::TRACK_POSITIONS, "tracks", 1U, 20U},
-    {NvmRecord::MOTOR_PARAMETERS, "motor", 2U, 34U}
+    {NvmRecord::MOTOR_PARAMETERS, "motor", 2U, 34U},
+    {NvmRecord::REFERENCE_PARAMETERS, "refs", 1U, 8U}
 };
-static_assert(sizeof(kDescriptors) / sizeof(kDescriptors[0]) == 3U,
+static_assert(sizeof(kDescriptors) / sizeof(kDescriptors[0]) == 4U,
               "NVM Segmenttabelle pruefen");
 // C++11-kompatible Compile-Zeit-Pruefung der festen Segmenttabelle.
 // Bei Erweiterung der Tabelle die einzelnen Pruefungen entsprechend ergaenzen.
 static_assert(kDescriptors[0].length > 0U && kDescriptors[0].length <= kMaxPayload &&
               kDescriptors[1].length > 0U && kDescriptors[1].length <= kMaxPayload &&
-              kDescriptors[2].length > 0U && kDescriptors[2].length <= kMaxPayload,
+              kDescriptors[2].length > 0U && kDescriptors[2].length <= kMaxPayload &&
+              kDescriptors[3].length > 0U && kDescriptors[3].length <= kMaxPayload,
               "NVM Segmentgroesse ueberschreitet Nutzdatenpuffer");
 
 /** @brief Sucht den Deskriptor einer festen Segment-ID.
