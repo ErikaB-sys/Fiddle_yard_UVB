@@ -628,7 +628,7 @@ void putRamp(MotorProfileParam_t& p,const uint16_t (&v)[17]) {
 }
 bool rampValid(const uint16_t (&v)[17]) {
     for(uint8_t i=0;i<8;++i)if(v[i]==0U||v[i]>(i<4U?64U:128U))return false;
-    return v[8]>=40U&&v[8]<=800U&&v[9]>=40U&&v[9]<=800U&&
+    return v[8]>=40U&&v[8]<=800U&&v[9]>=40U&&v[9]<=1500U&&
            v[10]>=40U&&v[10]<=800U&&v[8]<=v[9]&&v[10]<=v[9];
 }
 void publishRamp(const uint16_t (&v)[17]) {
