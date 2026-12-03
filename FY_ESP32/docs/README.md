@@ -1,8 +1,10 @@
 # FY_ESP32 – Handbuch und Lesepfad
 
-**Dokumentierter Code:** `main`, Stand 01.11.2026; Versionskennung **2.1.0**. Die Firmware ist als LOCAL-Controller an der realen Bühne funktionsgeprüft. Diese Seite ist der Einstieg; Modul-READMEs beschreiben ausschließlich ihre **aktuellen** Schnittstellen und Funktionen.
+**Aktueller Entwicklungsstand:** Version **3.5.0** (03.12.2026), Release-Vorbereitung aus `main`. Dies ist ein praktischer Erprobungsstand, **keine vollständig abgenommene Gesamtanlage**.
 
-## Experimenteller HTTP-Integrationsstand in `feature/FY_ESP32_Web`
+**Aktuelle Quelle für Änderungen und offene Punkte:** [Release 3.5.0](RELEASE_3.5.0.md) · [Status vom 03.12.2026](STATUS_2026-12-03.md). Teile dieses älteren Handbuchs beziehen sich auf die historische 2.1.0-Basis und sind als solche zu lesen.
+
+## Historischer Entwicklungsstand: erste HTTP-Integration (2.1.0-Phase)
 
 **Nicht Bestandteil des freigegebenen LOCAL-Standes 2.1.0:** Dieser Branch enthält inzwischen eine erste HTTP-Integration im **gleichen** `FY_ESP32/`-Projekt. `src/main.cpp` startet HTTP **nach** den bestehenden Motor-/UART-Tasks, ohne den lokalen Betrieb auf WLAN warten zu lassen. Die Weboberfläche zeigt Muninn-Snapshots und synchronisiert nur die Web-Vorwahl; **HTTP-Fahrt, HTTP-Referenz und HTTP-STOP sind im Server gesperrt**, solange Command Router und Bedienhoheit fehlen. UART protokolliert ausschließlich HTTP-POST-RX/TX zusätzlich zum bisherigen Protokoll. Details, WLAN-Einrichtung und Testliste: [HTTP-Babelfisch – erste Integration](HTTP/README.md).
 
@@ -34,7 +36,7 @@ flowchart TD
   STATUS --> K
 ```
 
-## Stand Version 2.1.0 (lokaler FY-Controller)
+## Archiv: Stand Version 2.1.0 (lokaler FY-Controller)
 
 Lokale STOP-Verriegelung und Wiederfreigabe, echte SHORT-/LONG-Referenzierung mit BG3-Anfahrt, Wahl und Fahrt BG1–BG5, priorisierter STOP per Keyboard und seriell, UART-Statusabfragen, Parameter-/NVM-Grundfunktionen. **ACK bedeutet nicht Fahrtende** – Abschluss wird über Status-Snapshots geprüft.
 
