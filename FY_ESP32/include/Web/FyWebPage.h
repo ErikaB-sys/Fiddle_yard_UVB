@@ -84,9 +84,24 @@ button:hover{background:#2a5972}button:focus-visible,input:focus-visible{outline
 .active-bg{fill:#165f42;stroke:#8cf08b;stroke-width:1.5}
 a{color:var(--aqua)}
 @media(max-width:650px){main{padding:14px 10px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric .val{font-size:16px}.card{padding:8px}h2{font-size:14px}.tools{gap:6px}button{padding:8px 9px;font-size:13px}.console{grid-template-columns:1fr;gap:8px}.console-side{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:8px}.console-actions{grid-template-columns:1fr}.console-actions button{min-height:44px}}
+
+/* Gemeinsame, schlanke FY-Hauptnavigation (Entwurf #195). */
+.fy-nav{display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:1190px;margin:0 auto;padding:12px 20px 2px}
+.fy-nav a{display:inline-block;padding:9px 15px;border:1px solid transparent;border-radius:8px;color:#b9d1df;text-decoration:none;font-size:14px;font-weight:650}
+.fy-nav a:hover,.fy-nav a:focus-visible{background:#234b5f;border-color:#41697a;color:#fff}
+.fy-nav a[aria-current="page"]{background:#1b5367;border-color:#3a8196;color:#edfaff}
+@media(max-width:650px){.fy-nav{padding:10px 10px 2px;gap:3px}.fy-nav a{padding:8px 10px;font-size:13px}}
 </style>
 </head>
 <body>
+
+<nav class="fy-nav" aria-label="Hauptnavigation">
+<a href="/" aria-current="page">Bedienung</a>
+<a href="/diagnostics">Diagnose</a>
+<a href="/parameters">Parameter</a>
+<a href="/network">Netzwerk</a>
+<a href="/info">Info</a>
+</nav>
 <main>
 <header><h1>FY UVB · Bedienpult</h1><span class="tag">LOCAL · WEBTEST</span><span id="netLabel" class="sub" aria-live="polite">Muninn-Status wird geladen …</span></header>
 <section class="console" aria-label="FY-Bedienpult">
@@ -157,7 +172,7 @@ a{color:var(--aqua)}
 </div>
 <div class="foot">
 <span id="alignment">Warte auf ESP32-Snapshot …</span>
-<span class="mini"><a href="/network">Netzwerk</a> · <a href="/diagnostics">Diagnose</a></span>
+
 </div>
 </section>
 </main>
