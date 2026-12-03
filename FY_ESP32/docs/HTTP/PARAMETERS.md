@@ -25,6 +25,11 @@ Das bisherige Segment `motor` **Version 2, 34 Byte** (17 uint16-Werte) wird nich
 
 Die schnelle Nachfahrt auf BG3 verwendet weiterhin das normale **Fahrprofil**, nicht die REF-Frequenzen.
 
+## Fahrprofil: V_MAX bis 1500 Schritte/s
+
+`V_MAX` (ID 0x02) ist von 40 bis 1500 Schritte/s einstellbar. Der bisherige Default bleibt **800 Schritte/s**. `V_MIN` und `V_POS` bleiben bei 40–800 Schritte/s, und die vier REF-Frequenzen bleiben bei 40–800. Das Motor-`rampValid()` und `stepTimerConfigureProfile()` haben dieselbe neue Obergrenze; die langsameren direkten Start- und Referenz-Timerpfade werden nicht aufgeweitet. Aufgrund der Nano-Timer-Reload-Quantisierung ist die reale Ausgangsfrequenz nur angenähert (bei 1500 ergibt der Reload 20 und damit ungefähr 1488 Schritte/s). **Mechanische Freigabe und Hardwaretest bei zunehmender Geschwindigkeit bleiben erforderlich.**
+
+
 `SAVE` und `RESTORE_DEFAULT` benutzen die bestehende Datenfolge `[0x7F/0x7E, Bereich, 0xAA, 0x55]` mit neuem Bereich 3. Ein erfolgreicher SAVE tatsächlich geänderter Fahr- oder Referenzwerte entwertet wie bisher die aktuelle Referenz.
 
 ## Neue HTTP-Routen
