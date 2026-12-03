@@ -1,7 +1,7 @@
 #pragma once
 /** @file FySecondaryPages.h
- *  @brief Vorläufige Navigationsziele für Parameter und Info (#195).
- *  @note Noch keine editierbaren Parameter; die Bedienlogik bleibt unverändert.
+ *  @brief FY-Parameterverwaltung und vorlaeufige FY-Info-Seite (#195).
+ *  @note Eigene NVM-Bereiche; STOP und Motor-Fahrbedienung bleiben erhalten.
  */
 #include <Arduino.h>
 static const char FY_PARAMETERS_PAGE[] PROGMEM = R"FYPARAM(<!doctype html>
@@ -116,7 +116,7 @@ const $=id=>document.getElementById(id);
 const editable=groups.flatMap(g=>g.rows).filter(d=>!d.readOnly);
 const all=groups.flatMap(g=>g.rows);
 const inputs=new Map(),actuals=new Map(),states=new Map();
-let baseline={},snapshot=null,token='',saving=false,lastStatus=0,heartbeatPending=false;
+let baseline={},snapshot=null,token='',saving=false,reloadNeeded=false,heartbeatPending=false;
 try{token=sessionStorage.getItem('fy_owner_token')||'';}catch(e){}
 function node(tag,parent,cls,value){
  const e=document.createElement(tag);if(cls)e.className=cls;if(value!==undefined)e.textContent=value;
@@ -185,14 +185,14 @@ function validate(){
   state.className='state'+(invalid?' invalid':dirty?' changed':'');
   state.textContent=invalid?'Ungültig: '+issues.get(d.id):dirty?'Geändert':'Unverändert';
  }
- const allowed=canEdit()&&changed>0&&issues.size===0;
+ const allowed=canEdit()&&!reloadNeeded&&changed>0&&issues.size===0;
  $('save').disabled=!allowed;
  $('reload').disabled=saving;
  return {changed,issues,values,allowed};
 }
 function loadValues(data){
  if(!data||typeof data.values!=='object')throw Error('Ungültige Parameterantwort');
- snapshot=data;baseline={};
+ snapshot=data;baseline={};reloadNeeded=false;
  for(const d of all){
   const value=data.values[String(d.id)];
   baseline[d.id]=Number.isInteger(value)?value:null;
@@ -273,8 +273,9 @@ async function save(){
   note('Gespeichert und rückgelesen: '+commands+' Parameter in '+completed+
        ' NVM-Bereich(en).'+(changes2.length||changes3.length?' Bitte neu referenzieren.':''),'good');
  }catch(e){
+  reloadNeeded=true;
   note('Speichern nicht vollständig bestätigt ('+areaName+'): '+e.message+
-       '. Einzelne RAM-/NVM-Werte können bereits geändert sein. STOP bleibt wirksam. Bitte Istwerte neu prüfen.','bad');
+       '. Einzelne RAM-/NVM-Werte können bereits geändert sein. STOP bleibt wirksam. Vor einem neuen Versuch bitte Abbrechen und Istwerte neu laden.','bad');
   try{
    const current=await fetchSnapshot();snapshot=current;
    for(const d of all){
