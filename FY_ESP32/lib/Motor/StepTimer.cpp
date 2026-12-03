@@ -14,7 +14,8 @@ namespace {
 
 constexpr uint32_t kStepBit = uint32_t{1} << MOTOR_PWM_PIN;
 constexpr uint16_t kMinStepHz = 40U;
-constexpr uint16_t kMaxStepHz = 800U;
+constexpr uint16_t kMaxStepHz = 800U; // Start- und Referenzgeschwindigkeiten.
+constexpr uint16_t kMaxProfileStepHz = 1500U; // Nur maximale Profilgeschwindigkeit V_MAX.
 
 // Nano-Timer1-Arithmetik beibehalten: 16 MHz / 256 = 62500 Ticks/s.
 // Ein Interrupt je STEP-Halbperiode; ein Nano-Reload-Tick entspricht 16 us.
@@ -307,7 +308,7 @@ bool stepTimerStart(uint16_t steps, bool directionRight, uint16_t stepHz) {
 }
 
 bool stepTimerConfigureProfile(uint16_t vMin, uint16_t vMax, uint16_t vPos) {
-    if (vMin < kMinStepHz || vMax > kMaxStepHz ||
+    if (vMin < kMinStepHz || vMax > kMaxProfileStepHz ||
         vPos < kMinStepHz || vMin > vMax || vPos > vMax)
         return false;
     portENTER_CRITICAL(&stepMux);
