@@ -225,6 +225,7 @@ const dialEntries=[];
 let selectedTrack=3;
 let fy=null,connected=false,polling=false,sending=false,selecting=false,firstSnapshot=true;
 let ownerToken="",modePending=false,heartbeatPending=false,lastHeartbeat=0;
+try{ownerToken=sessionStorage.getItem("fy_owner_token")||"";}catch(e){}
 let lastSeen=0,displayedPosition=3,positionFrame=null;
 let dialAngle=angles[2],dialTarget=3,dialFrame=null;
 for(let n=1;n<=5;n++){
@@ -520,10 +521,12 @@ async function toggleMode(){
       $('actionLabel').textContent='Umschalten NACK: '+(result.reason||response.status);
     }else if(result.reason==='REMOTE'&&typeof result.token==='string'){
       ownerToken=result.token;
+      try{sessionStorage.setItem("fy_owner_token",ownerToken);}catch(e){}
       lastHeartbeat=performance.now();
       $('actionLabel').textContent='REMOTE aktiv · dieser Browser steuert';
     }else if(result.reason==='LOCAL'){
       ownerToken='';
+      try{sessionStorage.removeItem("fy_owner_token");}catch(e){}
       $('actionLabel').textContent='LOCAL aktiv · Keyboard steuert';
     }
   }catch(e){$('actionLabel').textContent='Umschaltung nicht bestaetigt · Status pruefen';}
@@ -540,7 +543,7 @@ async function heartbeat(){
       method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},
       body:data.toString(),cache:'no-store'
     });
-    if(!response.ok){ownerToken='';await pollStatus();}
+    if(!response.ok){ownerToken='';try{sessionStorage.removeItem('fy_owner_token');}catch(e){}await pollStatus();}
   }catch(e){/* Lease laeuft serverseitig ab. */}
   finally{heartbeatPending=false;}
 }
