@@ -37,10 +37,7 @@ a{color:#56dbf1}.small{font-size:13px;color:var(--mute)}
 #otastatus{font-weight:650;color:var(--ink);margin:7px 0}
 #otaslot{overflow-wrap:anywhere}
 .ota-help{margin:8px 0;line-height:1.55}
-.raw-summary{font-weight:700;font-size:17px;cursor:pointer}
-.raw-summary:hover{color:#87e0f0}
 @media(max-width:720px){.ota-layout{grid-template-columns:1fr}}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:350px;overflow:auto;background:#091b27;border-radius:7px;padding:12px;font-size:12px;color:#d6edf2}
 footer{margin-top:8px;color:var(--mute);font-size:13px}
 @media(max-width:720px){main{padding:15px 10px}.grid{grid-template-columns:1fr 1fr}.wide{grid-column:span 2}}
 @media(max-width:480px){.grid{grid-template-columns:1fr}.wide{grid-column:span 1}.pills{grid-template-columns:repeat(2,1fr)}}
@@ -134,10 +131,6 @@ Die gespeicherten Netzwerk-, Gleis- und Motorparameter bleiben erhalten.</p>
 </div>
 </div>
 </section>
-<details class="card wide">
-<summary class="raw-summary">Rohdaten (JSON) anzeigen</summary>
-<pre id="raw" aria-live="off">Warte auf /api/v1/diagnostics …</pre>
-</details>
 </div>
 <footer>Diagnosewerte 1× pro Sekunde · OTA nur nach physischer STOP-Freigabe · kein UART-Trace durch die Diagnoseabfragen</footer>
 </main>
@@ -182,7 +175,6 @@ async function refresh(){
     sensor('lsRef',m.sensor_levels.REF);sensor('lsBelt',m.sensor_levels.BELT);
     show('commands',q.commands);show('priority',q.priority);
     show('uart',q.uart_events);show('keyboard',q.keyboard_events);show('http',q.http_events);
-    $('raw').textContent=JSON.stringify(d,null,2);
     lastOk=performance.now();
     $('connection').textContent='ESP32 live · '+new Date().toLocaleTimeString();
     $('connection').className='small good';
