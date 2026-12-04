@@ -2,6 +2,7 @@
 #include "FY_Bringup.h"
 #include "BabelFish.h"
 #include "Error.h"
+#include "ErrorManager.h"
 
 namespace fy {
 
@@ -33,7 +34,7 @@ private:
     BabelFish _babelFish;
     BabelFishCommand_t _command{};
     ResponseBuffer_t _response{};
-    Error _errors;
+    ErrorManager<3> _errors;
     uint32_t _nextSequence = 0;
     uint8_t _sensorSnapshot = 0U;
     bool _sensorSnapshotValid = false;

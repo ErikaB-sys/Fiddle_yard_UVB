@@ -405,7 +405,7 @@ void UART::handleGetParam() {
 
 void UART::handleGetError() {
     const uint8_t data[4]{
-        _errors.getSystemByte(),
+        static_cast<uint8_t>(_errors.snapshot().occupied),
         _errors.getError(0U),
         _errors.getError(1U),
         _errors.getError(2U)

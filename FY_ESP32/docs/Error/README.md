@@ -2,6 +2,8 @@
 
 **Cleanup #178:** GESCANNT ✅ · GEÄNDERT ✅ · GEPRÜFT ✅ (PlatformIO-Build und UART-Regressionsprüfung am 31.10.2026 bestätigt: GET_ERROR leer → ungültige Eingabe/NACK → GET_ERROR enthält Fehler `0x16`).
 
+**#181, Schritt 1 (Entwicklungsbranch):** Generischer, headerbasierter ErrorManager<N> (1–15 Plätze); FY weiterhin drei Plätze und UART-lokaler Eigentümer. Zentraler Handler folgt in Schritt 2. Build/HW-Nachweis noch offen.
+
 ## Fehlercode und Fehlerspeicher
 
 Ein Fehlercode ist **ein Byte**: oberes Halbbyte = Fehlerort, unteres
@@ -16,7 +18,7 @@ freien Platz. Aktuell definierte Fehlerorte:
 | Sensoren / Endschalter | `0x40` |
 | Keyboard | `0x50` |
 
-Die Klasse `Error` hält **drei Fehlerbytes** im RAM, höchstens **einen
+Die Klasse `ErrorManager<3>` hält **drei Fehlerbytes** im RAM, höchstens **einen
 Eintrag je Fehlerort**. Ein weiterer Fehler desselben Ortes ersetzt
 den vorherigen; sonst wird der erste freie Platz benutzt. Bei drei
 belegten Plätzen verschiedener Orte wird ein zusätzlicher Fehler nicht
@@ -29,7 +31,7 @@ Fehlerlöschung oder Fehlererkennung in der Klasse.
 | `setError(code)` | Fehler nach Fehlerort einfügen/ersetzen |
 | `clearError(location)` | Nur Fehler des angegebenen Ortes löschen |
 | `getError(index)` | Einen der drei Plätze (0–2) lesen; leer/ungültig → `0x00` |
-| `getSystemByte()` | Belegungsmaske, Bit 0–2 für **Speicherplatz**, nicht für Fehlerort |
+| `snapshot().occupied` | Belegungsmaske, Bit 0–2 für **Speicherplatz**, nicht für Fehlerort |
 
 **Freie Plätze werden nicht verdichtet.** Nach dem Löschen kann ein
 anderer Fehler einen freien Platz wiederverwenden. Der Speicher ist
@@ -40,7 +42,7 @@ noch nicht aufgerufen.
 ## Tatsächlich vorhandene UART-Anbindung
 
 `UART` auf Huginn/Core 0 besitzt derzeit eine **eigene**
-`Error _errors`-Instanz. Einige Parser- und Validierungsfehler werden
+`ErrorManager<3> _errors`-Instanz. Einige Parser- und Validierungsfehler werden
 dort gespeichert. Über `get_error` (`CMD_GET_ERROR = 0x1A`) antwortet
 `STATUS_Error = 0xF0` mit **vier DATA-Bytes**:
 
@@ -83,7 +85,7 @@ sequenceDiagram
     Motor-->>UART: MotorEvent (ACK/NACK)
     UART-->>Host: ACK/NACK (ohne automatisches setError)
     Host->>UART: GET_ERROR
-    UART->>Error: getSystemByte / getError(0..2)
+    UART->>Error: snapshot / getError(0..2)
     UART-->>Host: STATUS_Error (4 DATA-Bytes)
 ```
 
@@ -99,7 +101,7 @@ sequenceDiagram
 - **Test [#171](https://github.com/ErikaB-sys/Fiddle_yard_UVB/issues/171):**
   UART-/Motor-Regression und Randfälle.
 
-**Quellen:** [Error.h](../../lib/Error/Error.h) ·
-[Error.cpp](../../lib/Error/Error.cpp) ·
+**Quellen:** [Error.h](../../include/Error.h) ·
+[ErrorManager.h](../../lib/ErrorManager/ErrorManager.h) ·
 [UART.cpp](../../lib/UART/UART.cpp) ·
 [UART-Spickzettel](../../src/UART_Command_Spickzettel.md).
