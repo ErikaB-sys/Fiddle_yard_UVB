@@ -1,0 +1,73 @@
+<!doctype html><html lang="de"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>FY · Fahrprofil</title>
+<style>
+*{box-sizing:border-box}body{background:#edf2f3;color:#193549;font:15px system-ui;margin:auto;max-width:1260px;padding:2vw;font-variant-numeric:tabular-nums}header,nav,.flex,label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,label{justify-content:space-between}h1{font-size:28px;margin:6px 0 16px}b,small{color:#08796f}small{font-weight:700;letter-spacing:1.5px}main{display:grid;grid-template-columns: minmax(0,1fr) 315px;gap:16px}section,aside{background:white;border:1px solid #d6e0e4;border-radius:16px;padding:16px;min-width:0}button,select,input{font:inherit;accent-color:#008779}button,select{border:1px solid #cfdbdf;background:#fff;color:inherit;padding:8px 11px;border-radius:8px;cursor:pointer}button.active,#play{background:#10384c;color:white}button:hover{border-color:#008779}nav button{flex:1}nav span{display:block;font-size:13px;margin-top:3px}canvas{width:100%;height:174px;display:block;cursor:crosshair;touch-action:pan-y}#stage{height:130px;background:#102f40;border-radius:10px;margin:12px 0;cursor:default}#seek{flex:1;min-width:70px}h3{font-size:15px;margin:14px 0 4px}p{font-size:13px;line-height:1.5;color:#516779}#read{background:#edf6f5;padding:9px;border-radius:7px;margin:10px 0;font:14px monospace}label{font-size:14px;margin-top:9px}label input{width:100%;margin:0}table{width:100%;font-size:13px;text-align:right;border-spacing:3px 6px}td input{width:100%;min-width:0;border:1px solid #ccdadd;border-radius:5px;padding:6px 2px;text-align:right}th{font-weight:500}#note{background:#fff5e3;color:#794610;padding:10px;border-radius:8px}#legend{font-size:12px;justify-content:space-between}footer{margin:18px 0}a{color:#08796f}@media(max-width:850px){main{grid-template-columns:1fr}section{padding:10px}nav button{padding:7px 3px}}
+</style>
+<header><div><small>UVB &nbsp; / &nbsp; FIDDLE YARD</small><h1>Schiebebühne · Fahrprofil</h1></div><small>OFFLINE-SIMULATION</small></header>
+<main><section><nav id="routes"></nav>
+<canvas id="stage"></canvas>
+<div class="flex"><button id="play">▶ Fahrt</button><input id="seek" aria-label="Fahrzeit" type="range" min="0" max="10000" value="0"><select id="rate" aria-label="Zeitfaktor"><option value=".1">0,1 ×</option><option value=".5">0,5 ×</option><option value="1" selected>1 ×</option><option value="2">2 ×</option><option value="5">5 ×</option></select></div>
+<div id="read"></div>
+<div class="flex" id="legend"></div>
+<h3>Geschwindigkeit · Schritte/s</h3><canvas id="speed"></canvas>
+<h3>Beschleunigung entlang des Fahrwegs · Schritte/s²</h3><canvas id="acc"></canvas>
+<div class="flex"><button id="save">Kurve merken</button><label style="margin:0"><input style="width:auto" id="compare" type="checkbox" checked>Vergleich gestrichelt</label><select id="axis"><option>Zeit in s</option><option>Weg in Schritten</option></select></div>
+<p id="diff"></p><p id="note"></p>
+</section>
+<aside><header><b>Fahrparameter</b><button id="reset">FY-Standard</button></header>
+<div id="speeds"></div>
+<h3>Rampen</h3><table style="table-layout:fixed"><thead><tr><th>Phase</th><th>Schritte</th><th>Ticks</th><th>Intervall</th></tr></thead><tbody id="ramps"></tbody></table>
+<p>Ticks ändern die Schrittdauer um je 32 µs. Das Intervall gibt an, nach wie vielen Schritten die Änderung greift.</p>
+<div id="reserve"></div>
+<h3>Versuch starten</h3>
+<div class="flex"><button id="soft">Flachere Rampen</button><button id="long">Lange Rampen</button></div>
+<p>Beide Versuche beginnen mit den FY-Standardwerten. Wechsle danach die Strecke und beobachte die Spitze.</p>
+<h3>Gleisabstand</h3><label>Schritte je Gleis <input style="width:95px" id="pitch" type="number" value="1600" min="100" max="5000"></label>
+<p>Vorgabe aus den Prüfstandspositionen. Die Bühne ist schematisch dargestellt. Die feste Einfahrt liegt in der Mitte.</p></aside></main>
+<footer><p>Modell nach <a href="https://github.com/ErikaB-sys/Fiddle_yard_UVB/blob/main/FY_ESP32/lib/Motor/Motor.cpp">Motor.cpp</a> und <a href="https://github.com/ErikaB-sys/Fiddle_yard_UVB/blob/main/FY_ESP32/lib/Motor/StepTimer.cpp">StepTimer.cpp</a>. Die Kurven zeigen das befohlene Schrittprofil ohne Last, Schlupf, Ansteuerverzögerung oder Messdaten. Beschleunigung als Geschwindigkeitsänderung über bis zu 50 ms, ohne Einschalt- und Abschaltsprung. Positive Werte bedeuten schneller, auch bei der Rückfahrt. Die Zeitachse beginnt beim ersten Schrittintervall. Im Diagramm klicken oder ziehen, um die Bühne zu positionieren.</p></footer>
+<script>
+const $=id=>document.getElementById(id),def=[2,1,1,2,1,2,2,1,120,800,120,100,100,100,100,160,400],paths=[[1,2],[1,5],[3,1]],names=['ACC1','ACC2','KONST','BRE1','BRE2','POSI'],colors=['#87dacf','#48bdaf','#b6c8d6','#ffc477','#ed975b','#b8a5e5'],fmt=(x,n=2)=>x.toLocaleString('de-DE',{minimumFractionDigits:n,maximumFractionDigits:n})
+let p=def.slice(),ref=def.slice(),route=0,m,r,t=0,run=false,last=0,scale=1
+function index(a,x){let l=0,h=a.length;while(l+1<h){let k=(l+h)>>1;if(a[k]<=x)l=k;else h=k}return l}
+function sim(q,d){
+let [a,b,c,e,i,j,k,l,v,w,z,A,B,C,D,P,K]=q,N=[0,0,K,0,0,P],left=d-P-K,R=x=>Math.round(31250/x),u=R(v),ticks=[-a,-b,0,c,e,0],ints=[i,j,1,k,l,1]
+function pair(x,y,h,g){let n=Math.min(left,x+y),aa=x+y?Math.floor(n*x/(x+y)):0;N[h]=aa;N[g]=n-aa;left-=n}
+if(d<=P){N=[0,0,0,0,0,d];u=R(z)}else if(left<=0){N=[0,0,d-P-1,0,1,P];ticks[4]=R(z)-u;ints[4]=1}else{pair(A,D,0,4);pair(B,C,1,3);N[2]+=left}
+let T=[0],V=[],F=[],M=0
+N.forEach((n,h)=>{for(let s=1;s<=n;s++){V.push(31250/u);F.push(h);M=Math.max(M,31250/u);T.push(T.at(-1)+u*.000032);if(s%ints[h]===0)u=Math.max(R(w),Math.min(R(Math.min(v,z)),u+ticks[h]))}})
+let H=T.at(-1),acc=V.map((_,s)=>{let x=index(T,T[s]-.025),y=Math.min(d-1,index(T,T[s]+.025));return (V[y]-V[x])/(T[y]-T[x]||1)})
+return {T,V,F,N,M,H,acc,d}}
+function slider(id,title,min,max,step){$(id<11?'speeds':'reserve').insertAdjacentHTML('beforeend','<label>'+title+'<b id="o'+id+'"></b><input type="range" id="p'+id+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>')}
+slider(8,'V_MIN · Start',40,800,10);slider(9,'V_MAX · Grenze',40,1500,10);slider(10,'V_POS · Positionieren',40,800,10);slider(15,'POSI_MIN · Schritte',0,600,10);slider(16,'KONST_MIN · Schritte',0,900,10)
+;[0,1,2,3].forEach((i)=>$('ramps').insertAdjacentHTML('beforeend','<tr><th>'+names[i+(i>1?1:0)]+'</th>'+[11+i,i,i+4].map((h,j)=>'<td><input aria-label="Parameter '+h+'" id="p'+h+'" type="number" min="'+(j?1:0)+'" max="'+[3000,64,128][j]+'"></td>').join('')+'</tr>'))
+function clamp(el){return Math.max(+el.min,Math.min(+el.max,Math.round(+el.value)))}
+p.forEach((_,i)=>{let el=$('p'+i);el[el.type=='range'?'oninput':'onchange']=()=>{p[i]=clamp(el);if(i==9){p[8]=Math.min(p[8],p[9]);p[10]=Math.min(p[10],p[9])}p[9]=Math.max(p[8],p[9],p[10]);update()}})
+function update(){
+run=false;t=0;p.forEach((x,i)=>{$('p'+i).value=x;if($('o'+i))$('o'+i).textContent=x})
+let pitch=clamp($('pitch'));$('pitch').value=pitch
+$('routes').innerHTML=paths.map(([a,b],i)=>{let d=Math.abs(a-b)*pitch,h=sim(p,d);if(i==route){m=h;r=sim(ref,d)}return '<button class="'+(i==route?'active':'')+'" onclick="route='+i+';update()">BG '+a+' → '+b+'<span>'+fmt(h.H)+' s · '+d+' Schritte</span></button>'}).join('')
+$('legend').innerHTML=names.map((n,i)=>'<span style="border-top:5px solid '+colors[i]+'">'+n+' '+m.N[i]+'</span>').join('')
+$('diff').textContent='Spitze '+fmt(m.M,1)+' Schritte/s · Fahrzeit '+fmt(m.H)+' s'+($('compare').checked?' · Vergleich '+fmt(r.H)+' s ('+(m.H>r.H?'+':'')+fmt(m.H-r.H)+' s)':'')
+$('note').textContent=(m.M+.001<31250/Math.round(31250/p[9])?'V_MAX wird nicht erreicht. Die Rampe endet vorher. ':'Die Timergrenze für V_MAX wird erreicht. ')+ 'Letzter Schritt mit '+fmt(m.V.at(-1),1)+' Schritten/s. '+(m.N[5]?'POSI hält die erreichte Geschwindigkeit. V_POS setzt bei normaler Fahrt nur zusammen mit V_MIN die untere Grenze.':'')
+draw()}
+function canvas(id){let el=$(id),w=el.clientWidth,h=el.clientHeight,s=devicePixelRatio;el.width=w*s;el.height=h*s;let c=el.getContext('2d');c.scale(s,s);c.font='12px system-ui';return [c,w,h]}
+function stage(x){let [c,w,h]=canvas('stage'),[a,b]=paths[route],g=a+(b-a)*x,L=w*.24,R=w*.76;c.fillStyle='#2d5064';c.fillRect(L,50+(1-g)*12,R-L,30+48)
+for(let i=1;i<=5;i++){let y=65+(i-g)*12;c.fillStyle=Math.abs(y-65)<1?'#69f0cd':'#cedde3';c.fillText(i,L+5,y+4);for(let f of [-2,2])c.fillRect(L+20,y+f,R-L-23,1.5)}
+c.fillStyle='#69f0cd';for(let f of [-2,2])c.fillRect(0,65+f,L-3,1.5);c.fillText('Einfahrt',6,54);for(let i=-4;i<=4;i++){c.fillStyle=i?'#86a2b3':'#69f0cd';for(let f of [-2,2])c.fillRect(R+4,65+i*12+f,w-R-13,1)}
+}
+function plot(id,key,s,sign){let [c,w,h]=canvas(id),W=w-70,H=h-34,way=$('axis').selectedIndex,all=$('compare').checked?[r,m]:[m],max=way?m.d:Math.max(...all.map(o=>o.H)),peak=Math.max(1,...all.map(o=>o[key].reduce((a,b)=>Math.max(a,Math.abs(b)),0))),X=(o,i)=>54+W*(way?i:o.T[i])/max,Y=v=>9+H*(1-v/peak)/(sign?2:1)
+scale=max;let n=0;m.N.forEach((a,i)=>{c.fillStyle=colors[i]+'50';c.fillRect(X(m,n),9,X(m,n+a)-X(m,n),H);n+=a})
+c.fillStyle='#50697a';c.textAlign='right';for(let i=0;i<=4;i++){let y=9+H*i/4;c.fillStyle='#587384';c.fillText(fmt(peak*(1-i/(sign?2:4)),0),49,y+4);c.fillStyle='#163a5026';c.fillRect(54,y,W,1)}
+c.fillStyle='#50697a';c.textAlign='center';for(let i=0;i<=4;i++)c.fillText(fmt(max*i/4,way?0:1)+(way?'':' s'),54+W*i/4,h-6)
+all.forEach(o=>{c.beginPath();c.setLineDash(o===r?[5,4]:[]);c.strokeStyle=o===r?'#67778d':sign?'#af5017':'#00796c';c.lineWidth=o===r?1.6:2.2;let prev;for(let i=0;i<o.d;i++){let v=o[key][i];if(i&&v===prev)continue;if(i)c.lineTo(X(o,i),Y(prev));c.lineTo(X(o,i),Y(v));prev=v}c.lineTo(X(o,o.d),Y(prev));c.stroke()})
+let x=54+W*(way?s:t)/max;c.fillStyle='#14364a';c.fillRect(x,6,1,H+6);c.beginPath();c.arc(x,Y(m[key][Math.min(s,m.d-1)]),4,0,7);c.fill()}
+function draw(){let s=index(m.T,t),i=Math.min(s,m.d-1);$('play').textContent=run?'Ⅱ Pause':'▶ Fahrt';$('seek').value=10000*t/m.H;$('read').textContent=fmt(t)+' s · '+s+' Schritte · '+(s==m.d?'Ziel · 0 Schritte/s':names[m.F[i]]+' · '+fmt(m.V[i],1)+' Schritte/s · '+fmt(m.acc[i],0)+' Schritte/s²');stage(s/m.d);plot('speed','V',s,false);plot('acc','acc',s,true)}
+$('play').onclick=()=>{if(t>=m.H)t=0;run=!run;last=performance.now();draw()}
+function tick(now){if(run){t=Math.min(m.H,t+(now-last)*.001*+$('rate').value);last=now;if(t>=m.H)run=false;draw()}requestAnimationFrame(tick)}
+$('seek').oninput=()=>{run=false;t=m.H*$('seek').value/10000;draw()}
+for(let id of ['speed','acc']){let el=$(id);el.onpointerdown=el.onpointermove=e=>{if(!e.buttons)return;run=false;let v=Math.min(scale,Math.max(0,(e.offsetX-54)/(el.clientWidth-70)*scale));t=$('axis').selectedIndex?m.T[Math.round(v)]:Math.min(v,m.H);draw()}}
+$('reset').onclick=()=>{ref=def.slice();p=def.slice();$('pitch').value=1600;update()}
+$('save').onclick=()=>{ref=p.slice();$('compare').checked=true;update()}
+$('soft').onclick=()=>{p=def.slice();p[0]=p[3]=1;update()}
+$('long').onclick=()=>{p=def.slice();p.splice(4,4,4,8,8,4);p.splice(11,4,400,400,400,400);update()}
+$('axis').onchange=draw;$('pitch').onchange=$('compare').onchange=update;window.onresize=draw;update();requestAnimationFrame(tick)
+</script></html>
