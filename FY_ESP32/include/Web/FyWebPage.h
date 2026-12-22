@@ -179,11 +179,8 @@ a{color:var(--aqua)}
 <script>
 'use strict';
 // Geometrie: drei Drittel je 290 Einheiten. Neun Gleiszeilen y=72+25*(Zeile-1).
-// Links: Zeilen 2,5,8; rechts: Zeilen 1..9; Bruecke: fuenf feste Gleise.
-// SET_TRACK 1..5 positioniert genau BG1..BG5 an der Einfahrt (Zeile 5).
-// BG1 liegt bei SET_TRACK t auf rechter Abstellgleiszeile (6-t) = AB(4+t).
-// SET_TRACK 4 -> BG4 Einfahrt; SET_TRACK 1 -> BG4 AB2 / AB11.
-// SET_TRACK 1 -> BG1 Einfahrt; SET_TRACK 5 -> BG1 AB9.
+// BG1 liegt bei SET_TRACK t auf Zeile 6-t. Zeile 5 ist die Einfahrt.
+// H und V zaehlen wie die Brueckengleise von oben nach unten.
 const $=id=>document.getElementById(id);
 const ns='http://www.w3.org/2000/svg';
 function el(tag,parent,attrs,text){
@@ -195,20 +192,26 @@ function el(tag,parent,attrs,text){
 function rail(parent,x1,x2,y,cls){
   return el('line',parent,{x1:x1,x2:x2,y1:y,y2:y,'class':cls||'rail'});
 }
-function label(parent,x,y,name){
-  el('rect',parent,{x:x-30,y:y-10,width:60,height:20,rx:5,'class':'badge-bg'});
+function label(parent,x,y,name,active=false){
+  const w=active?88:68;
+  el('rect',parent,{x:x-w/2,y:y-10,width:w,height:20,rx:5,'class':active?'active-bg':'badge-bg'});
   el('text',parent,{x:x,y:y,'class':'trackname'},name);
 }
+function trackName(row,side){
+  return 'G'+String(row).padStart(2,'0')+side;
+}
 const left=$('fixedLeft'),right=$('fixedRight'),bridge=$('bridge');
-[[2,'AB10'],[5,'Einfahrt'],[8,'AB11']].forEach(item=>{
-  const y=72+25*(item[0]-1);
-  rail(left,55,345,y,item[0]===5?'rail entry':'rail');
-  el('text',left,{x:112,y:y-13,'class':'trackname'},item[1]);
-});
 for(let row=1;row<=9;row++){
   const y=72+25*(row-1);
+  if(row===5){
+    rail(left,55,345,y,'rail entry');
+    label(left,112,y,'Einfahrt',true);
+  }else if(row<=2||row>=8){
+    rail(left,200,345,y);
+    label(left,249,y,trackName(row,'V'));
+  }
   rail(right,635,925,y);
-  label(right,886,y,'AB'+(10-row));
+  label(right,886,y,trackName(row,'H'));
 }
 el('rect',bridge,{x:345,y:108,width:290,height:128,rx:8,'class':'frame'});
 const rails=[],boxes=[],texts=[];
@@ -360,7 +363,7 @@ function show(){
                                     'Verbindung gestört · Status veraltet';
   $('entryLabel').textContent=aligned?'BG'+active:'–';
   $('alignment').textContent=!fresh?'Verbindung verloren · Bühnenlage nicht bestätigt'
-    :aligned?'Einfahrt ↔ BG'+active+' · BG1 ↔ AB'+(4+active)
+    :aligned?'Einfahrt ↔ BG'+active+' · BG1 ↔ '+trackName(6-active,'H')
     :fy.busy?'Bühne in Fahrt · Gleisfluchtung nicht bestätigt'
     :'Zwischenposition oder Referenz ungültig';
   for(let i=0;i<5;i++){
